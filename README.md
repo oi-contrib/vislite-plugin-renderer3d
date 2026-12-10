@@ -70,7 +70,7 @@
 | ![球面航线](docs/assets/examples/thumbs/globeRoutes.webp) | ![参数曲线](docs/assets/examples/thumbs/torusKnot.webp) |
 | **球面航线**：球体网格 + 轨迹 + 光点 | **参数曲线**：逐顶点颜色的折线 |
 
-更多示例在[示例库](docs/examples/gallery.html)，每个示例都带可编辑的场景代码。
+更多示例在[示例库](https://oi-contrib.github.io/vislite-plugin-renderer3d/index.html?doc=examples)，每个示例都带可编辑的场景代码。
 
 ## 安装
 
@@ -376,7 +376,7 @@ npm run build
 
 ## 文档与示例
 
-文档站随仓库一起维护，源码在 `docs/`。这些页面需要通过本地服务打开：
+文档站随仓库一起维护，源码在 `docs/`。完整文档站建议通过本地服务打开：
 
 ```bash
 npm run dev
@@ -384,13 +384,18 @@ npm run dev
 
 | 页面 | 内容 |
 | --- | --- |
-| [文档首页](docs/home.html) | 功能概览与导航 |
-| [教程](docs/index.html?doc=tutorials) | 从第一个场景到模型与交互 |
-| [示例库](docs/examples/gallery.html) | 柱体、曲面、球面、航线等可运行示例 |
-| [Playground](docs/index.html?doc=playground&example=bars) | 直接改代码看效果 |
-| [API 参考](docs/apis/renderer3d/overview.html) | 图元、相机、光照、编辑与加载器 |
-| [模型编辑器](docs/editor/index.html) | 拖拽取景、拾取与场景导入导出 |
-| [数据格式](docs/data-format/index.html) | 场景 JSON 结构说明 |
+| [文档首页](https://oi-contrib.github.io/vislite-plugin-renderer3d/home.html) | 功能概览与导航 |
+| [教程](https://oi-contrib.github.io/vislite-plugin-renderer3d/index.html?doc=tutorials) | 从第一个场景到模型与交互 |
+| [示例库](https://oi-contrib.github.io/vislite-plugin-renderer3d/index.html?doc=examples) | 柱体、曲面、球面、航线等可运行示例 |
+| [API 参考](https://oi-contrib.github.io/vislite-plugin-renderer3d/index.html?doc=api) | 图元、相机、光照、编辑与加载器 |
+| [模型编辑器](https://oi-contrib.github.io/vislite-plugin-renderer3d/editor/index.html) | 拖拽取景、拾取与场景导入导出 |
+| [数据格式](https://oi-contrib.github.io/vislite-plugin-renderer3d/index.html?doc=data-format) | 场景 JSON 结构说明 |
+
+示例运行器按访问来源选择资源：
+
+- `file://`、`localhost` 或 `127.0.0.1` 访问时，`@vislite/renderer3d` 读取仓库内的 `dist/renderer3d.min.js`；首次本地调试前需要先执行 `npm run build`。`vislite` 优先读取 `node_modules`，缺失时回退 CDN。
+- 其他地址（例如 GitHub Pages 等线上 HTTP/HTTPS 环境）不请求仓库相对路径下的 `dist`，`vislite` 与 `@vislite/renderer3d` 均从 jsDelivr CDN 加载已发布版本。
+- CDN 中的插件版本固定为 `0.1.0`；发布新版本后，需要同步更新示例页中的 CDN 版本号。
 
 每个示例都带可编辑的场景代码；改完源码或文档片段，刷新页面即可。
 

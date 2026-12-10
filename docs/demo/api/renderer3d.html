@@ -506,8 +506,9 @@ function startRenderer3DDemo() {
             location.hostname === '127.0.0.1';
 
         var cdnVislite = 'https://cdn.jsdelivr.net/npm/vislite@2.0.0/lib/index.umd.min.js';
+        var cdnRenderer3d = 'https://cdn.jsdelivr.net/npm/@vislite/renderer3d@0.1.0/dist/renderer3d.min.js';
 
-        // 优先读取仓库依赖与本包产物
+        // 本地读取仓库依赖与本包产物；线上地址只走 CDN
         var sources = isLocal ? {
             vislite: [
                 '../../../node_modules/vislite/lib/index.umd.min.js',
@@ -518,7 +519,7 @@ function startRenderer3DDemo() {
             ]
         } : {
             vislite: [cdnVislite],
-            renderer3d: ['../../../dist/renderer3d.min.js']
+            renderer3d: [cdnRenderer3d]
         };
 
         var tip = document.getElementById('renderer3d-tip');
