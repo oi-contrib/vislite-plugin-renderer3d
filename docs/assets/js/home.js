@@ -3,7 +3,7 @@ import { initTheme } from "./theme.js";
 import { initCopy } from "./content-tools.js";
 import { initMobileNav } from "./mobile-nav.js";
 import { initSearch } from "./search.js";
-import { initHeroScene } from "./hero-scene.js?v=20261127a9";
+import { initHeroScene } from "./hero-scene.js?v=20261210cdn1";
 
 initTheme();
 initCopy();

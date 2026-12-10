@@ -1,7 +1,18 @@
 /* 首页首屏的实时 3D 场景：机房 glTF 模型、自动环绕和机柜悬浮检查。 */
-const VISLITE_CDN = "https://cdn.jsdelivr.net/npm/vislite@2.0.0/lib/index.umd.min.js";
+/* 线上（非 localhost / 127.0.0.1 / file:）统一走 jsDelivr CDN；本地开发优先读仓库产物，失败再回退 CDN。 */
+const CDN_VISLITE = "https://cdn.jsdelivr.net/npm/vislite@2.0.0/lib/index.umd.min.js";
+const CDN_RENDERER3D = "https://cdn.jsdelivr.net/npm/@vislite/renderer3d@0.1.0/dist/renderer3d.min.js";
+const CDN_GLTF = "https://cdn.jsdelivr.net/npm/@vislite/renderer3d@0.1.0/dist/gltf.min.js";
 const CABINET_PATTERN = /^cabinet-\d+$/;
 const HIGHLIGHT_COLOR = "#26c98a";
+
+const IS_LOCAL = location.protocol === "file:" ||
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1";
+
+// 本文件位于 docs/assets/js/，向上三级即仓库根目录（node_modules / dist 均在根目录）。
+const REPO_ROOT = new URL("../../../", import.meta.url);
+const DOCS_VENDOR_DIR = new URL("../vendor/", import.meta.url);
 
 function projectUrl(path) {
     return new URL(path, new URL("./", window.location.href)).href;
@@ -46,18 +57,27 @@ function loadImage(url) {
 }
 
 async function ensureRuntime() {
-    const base = new URL("../", window.location.href);
-    const visliteSources = [
-        new URL("node_modules/vislite/lib/index.umd.min.js", base).href,
-        VISLITE_CDN
-    ];
-    const rendererSources = [
-        new URL("dist/renderer3d.min.js", base).href
-    ];
-    const gltfSources = [
-        new URL("docs/assets/vendor/gltf.min.js", base).href,
-        new URL("dist/gltf.min.js", base).href
-    ];
+    // 线上只走 CDN（GitHub Pages 仅发布 docs/，仓库根的 node_modules / dist 不会上线）；
+    // 本地开发优先使用仓库内依赖与本包产物，加载失败时再回退 CDN。
+    const visliteSources = IS_LOCAL
+        ? [
+            new URL("node_modules/vislite/lib/index.umd.min.js", REPO_ROOT).href,
+            CDN_VISLITE
+        ]
+        : [CDN_VISLITE];
+    const rendererSources = IS_LOCAL
+        ? [
+            new URL("dist/renderer3d.min.js", REPO_ROOT).href,
+            CDN_RENDERER3D
+        ]
+        : [CDN_RENDERER3D];
+    const gltfSources = IS_LOCAL
+        ? [
+            new URL("gltf.min.js", DOCS_VENDOR_DIR).href,
+            new URL("dist/gltf.min.js", REPO_ROOT).href,
+            CDN_GLTF
+        ]
+        : [CDN_GLTF];
 
     if (!window.VISLiteRenderer3D || !window.VISLiteRenderer3D.Renderer3D) {
         await loadFirst(visliteSources);
