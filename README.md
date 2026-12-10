@@ -81,7 +81,7 @@ npm install @vislite/renderer3d vislite@2
 | 项目 | 说明 |
 | --- | --- |
 | 运行环境 | 支持 WebGL 1.0 的现代浏览器；不可用时初始化阶段抛出明确错误，不回退 Canvas |
-| 核心依赖 | `vislite ^2.0.0-next.3`，以 `peerDependency` 声明，需业务侧自行安装 |
+| 核心依赖 | `vislite ^2.0.0`，以 `peerDependency` 声明，需业务侧自行安装 |
 | 模块格式 | ESM 与 UMD（`dist/renderer3d.min.js`） |
 | 类型声明 | 内置 `types/index.d.ts`，无需额外安装 |
 | 包体 | 核心约 44 KB（min）/ 15 KB（gzip），不含 `vislite` |
@@ -401,7 +401,7 @@ npm run dev
 
 ## 版本状态
 
-当前版本为 `0.1.0-alpha.1`，API 仍在收敛，正式版前可能发生不兼容调整；每次变更会记录在 [CHANGELOG](./CHANGELOG)。已经可以用于原型、内部项目和文档场景，长期生产使用请锁定具体版本。
+当前版本为 `0.1.0`，API 仍在收敛，正式版前可能发生不兼容调整；每次变更会记录在 [CHANGELOG](./CHANGELOG)。已经可以用于原型、内部项目和文档场景，长期生产使用请锁定具体版本。
 
 ## 相关项目
 
