@@ -1,0 +1,32 @@
+/* -------------------------------------------------------------------------- print */
+
+@media print {
+    .site-header,
+    .docs-topbar,
+    .docs-mobile-nav,
+    .subnav,
+    .doc-sidebar,
+    .page-toc,
+    .code-copy,
+    .demo-actions,
+    .site-footer,
+    .search-overlay,
+    .mobile-nav {
+        display: none !important;
+    }
+
+    .doc-layout {
+        display: block;
+        max-width: none;
+        padding: 0;
+    }
+
+    .doc-content {
+        padding: 0;
+    }
+
+    body {
+        background: #fff;
+        color: #000;
+    }
+}

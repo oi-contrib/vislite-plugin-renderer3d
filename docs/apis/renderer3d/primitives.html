@@ -1,0 +1,106 @@
+<article class="doc-article" data-doc="primitives">
+    <h1 id="primitives">图元方法</h1>
+    <p class="lead">这一页回答“这个方法是做什么的、传什么参数”。所有方法都直接往当前场景追加图元，返回 <code>this</code>，可以连续链式调用；参数表里只列会影响绘制结果的字段。添加之后的修改、删除和图元句柄见<a href="./index.html?doc=editing">更新、删除与场景管理</a>，贴图完整流程见<a href="./index.html?doc=appearance#texture">相机、光照与贴图</a>。</p>
+
+            <h2 id="addBox">addBox：添加柱体</h2>
+            <p>用于柱状图、楼层、设备块等有明确底面和高度的体块；底面中心由 <code>x / y / z</code> 决定，高度沿 Y 轴向上。</p>
+            <h3 id="box-options">参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>x / y / z</code></td><td>number</td><td>0</td><td>底部中心世界坐标。</td></tr>
+                        <tr><td><code>width / height / depth</code></td><td>number</td><td>1</td><td>三轴尺寸；<code>height &lt;= 0</code> 不绘制。</td></tr>
+                        <tr><td><code>color</code></td><td>string</td><td>#4a90d9 / #ffffff</td><td>支持十六进制、rgb()/rgba()、少量颜色名；传 texture 时默认白色，与纹理相乘。</td></tr>
+                        <tr><td><code>texture</code></td><td>TexImageSource</td><td>—</td><td>已加载的图片；盒子的五个可见面共用同一张图。</td></tr>
+                        <tr><td><code>opacity</code></td><td>number</td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                        <tr><td><code>seriesIndex / dataIndex / userData</code></td><td>any</td><td>—</td><td>业务索引与附加数据，拾取时原样返回。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h2 id="addPoint">addPoint：添加散点</h2>
+            <p>用于点云、散点图或强调单个位置；每个点会按屏幕像素直径绘制成圆点，大小不随透视缩放。</p>
+            <h3 id="point-options">参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>x / y / z</code></td><td>number</td><td>0</td><td>散点中心世界坐标。</td></tr>
+                        <tr><td><code>size</code></td><td>number</td><td>10</td><td>逻辑像素直径；<code>size &lt;= 0</code> 不绘制。</td></tr>
+                        <tr><td><code>color</code></td><td>string</td><td>#ffffff</td><td>同 addBox。</td></tr>
+                        <tr><td><code>opacity</code></td><td>number</td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                        <tr><td><code>seriesIndex / dataIndex / userData</code></td><td>any</td><td>—</td><td>业务索引与附加数据。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h2 id="addLine">addLine：添加折线</h2>
+            <p>用于轨迹、坐标线或分段连线；点可以按 <code>[x,y,z]</code> 或对象传入，也可以给每个顶点单独指定颜色。</p>
+            <h3 id="line-options">参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>points</code></td><td>Array</td><td>—</td><td>至少两个点，元素为 <code>[x, y, z]</code> 或 <code>{ x, y, z }</code>。</td></tr>
+                        <tr><td><code>color</code></td><td>string</td><td>#4a90d9</td><td>默认线色。</td></tr>
+                        <tr><td><code>colors</code></td><td>string[]</td><td>—</td><td>与 points 一一对应的逐顶点颜色。</td></tr>
+                        <tr><td><code>opacity</code></td><td>number</td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                        <tr><td><code>seriesIndex / dataIndex / userData</code></td><td>any</td><td>—</td><td>业务索引与附加数据。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h2 id="addMesh">addMesh：添加三角网格</h2>
+            <p>用于自定义三角面、地形块或带 UV 的贴图面；传入的顶点已经是最终世界坐标，法线缺失时由渲染器按面计算。</p>
+            <h3 id="mesh-options">参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>vertices</code></td><td>number[][]</td><td>—</td><td>每 3 个顶点组成一个三角形。</td></tr>
+                        <tr><td><code>color</code></td><td>string</td><td>#4a90d9</td><td>默认面颜色。</td></tr>
+                        <tr><td><code>colors</code></td><td>string[]</td><td>—</td><td>与 vertices 一一对应。</td></tr>
+                        <tr><td><code>normals</code></td><td>number[][]</td><td>—</td><td>不传时按三角面计算。</td></tr>
+                        <tr><td><code>uvs</code></td><td>number[][]</td><td>—</td><td>与 vertices 一一对应的 [u, v]；传入 texture 时必须提供。</td></tr>
+                        <tr><td><code>texture</code></td><td>TexImageSource</td><td>—</td><td>已加载的图片；使用 uvs 采样，UV 可大于 1 平铺。</td></tr>
+                        <tr><td><code>wireframe</code></td><td>boolean</td><td>false</td><td>额外绘制三角形边线。</td></tr>
+                        <tr><td><code>opacity</code></td><td>number</td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="callout">
+                <p class="callout-title">贴图约定</p>
+                <p>纹理图需要先由业务侧加载完成再传入，例如 <code>new Image()</code> 的 <code>onload</code> 回调里再构建场景。WebGL 的纹理坐标原点在左下角，加载图片时会自动翻转 Y 轴；地面等需要重复平铺的场景，给 <code>uvs</code> 传大于 1 的值即可。</p>
+                <p>当前批次一次 draw call 只绑定一张纹理，带贴图的图元会按纹理单独绘制。图片尺寸不是 2 的幂时，渲染器会先缩放到最近的 2 的幂尺寸，以便启用 <code>REPEAT</code> 平铺；这一步会拉伸非等比图片，需要保持比例时请预先裁成 2 的幂方形。完整加载、跨域、换图和尺寸边界见<a href="./index.html?doc=appearance#texture">纹理完整流程</a>。</p>
+            </div>
+
+            <h2 id="addSurface">addSurface：添加参数曲面</h2>
+            <p>适合把二维矩阵数据画成起伏地形：先给 X、Z 两个方向的坐标数组，再给每个网格点的高度值，渲染器会把这些点连成三角网格。它常用在热力图、地形、曲面拟合和三维柱面数据的两维连续版本。</p>
+            <p><strong>怎么传参：</strong><code>values[zIndex][xIndex]</code> 对应 <code>(x[xIndex], height, z[zIndex])</code>；<code>values</code> 的行数必须等于 <code>z</code> 的长度，每一行的列数必须等于 <code>x</code> 的长度。颜色可以传一个字符串，也可以传 <code>(x, y, z) =&gt; string</code> 按高度或位置着色。</p>
+            <p>返回 <code>this</code>，可以继续添加坐标轴、散点或模型。</p>
+            <h3 id="surface-options">参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>x</code></td><td>number[]</td><td>—</td><td>X 轴网格，至少两个坐标。</td></tr>
+                        <tr><td><code>z</code></td><td>number[]</td><td>—</td><td>Z 轴网格，至少两个坐标。</td></tr>
+                        <tr><td><code>values</code></td><td>number[][]</td><td>—</td><td><code>values[zIndex][xIndex]</code>，映射为 Y 高度。</td></tr>
+                        <tr><td><code>color</code></td><td>string | function</td><td>#4a90d9</td><td>字符串或 <code>(x, y, z) =&gt; string</code>。</td></tr>
+                        <tr><td><code>colors</code></td><td>string[][]</td><td>—</td><td>与 values 同形的逐顶点颜色。</td></tr>
+                        <tr><td><code>wireframe</code></td><td>boolean</td><td>false</td><td>额外绘制网格边线。</td></tr>
+                        <tr><td><code>opacity</code></td><td>number</td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                    </tbody>
+                </table>
+
+            </div>
+
+            <p>每个 <code>add</code> 都会往 <code>scene.primitives</code> 追加一个图元。创建后读 <code>renderer.lastPrimitive</code> 保存句柄，再用 <code>update()</code> 或 <code>remove()</code> 编辑；不要为了改一条数据反复调用 <code>begin()</code>。具体字段和动画示例见<a href="./index.html?doc=editing">更新、删除与场景管理</a>。</p>
+        </article>

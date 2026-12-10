@@ -1,0 +1,353 @@
+<article class="doc-article" data-doc="tutorials">
+    <h1 id="tutorials">零基础教程：从 0 到第一个 3D 场景</h1>
+    <p class="lead">如果你只会写普通前端页面，没有接触过 WebGL、矩阵或模型文件，从这里开始。每一步都先让你看到结果，再解释为什么。</p>
+
+    <div class="callout">
+        <div class="callout-title">这篇教程假设你只会这些</div>
+        <p>会用 <code>npm</code> 安装包，会在 HTML 里放一个 <code>&lt;div&gt;</code>，知道 <code>document.querySelector</code>。不会 WebGL 也没关系，渲染器会替你处理。</p>
+    </div>
+
+    <h2 id="three-things">第 01 章：坐标、盒体与相机</h2>
+    <p>一个最简 3D 页面只有三样东西：一块画布、一个场景、一台相机。画布是 HTML 元素，场景里放物体，相机决定你从哪个方向看。</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>东西</th><th>在 Renderer3D 里是什么</th><th>你可以先怎么理解</th></tr></thead>
+            <tbody>
+                <tr><td>画布</td><td>挂载的 <code>&lt;div&gt;</code></td><td>画纸，宽高由 CSS 决定。</td></tr>
+                <tr><td>场景</td><td><code>renderer.begin()</code> 后的图元列表</td><td>一张桌子，上面摆盒体、点、线、曲面。</td></tr>
+                <tr><td>相机</td><td><code>renderer.camera</code></td><td>你的眼睛，控制旋转角度和距离。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h3 id="add-box">让一个盒体出现在页面里</h3>
+    <p>先准备画布。给它一个明确的宽高，不要让它高度为 0，否则渲染器拿不到可用尺寸。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">index.html</span><span class="code-lang">HTML</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="html">&lt;div id="stage" style="width:100%;height:420px"&gt;&lt;/div&gt;</pre>
+    </div>
+
+    <p>然后创建渲染器、添加一个盒体，再渲染。这里只调用一次 <code>render()</code>，没有动画循环，先确认画面能出来。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">main.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">import { Renderer3D } from "@vislite/renderer3d";
+
+const stage = document.querySelector("#stage");
+const renderer = new Renderer3D(stage, {
+    camera: { alpha: 30, beta: 45, distance: 4.8 }
+});
+
+renderer.begin();
+renderer.addBox({
+    x: 0, y: 0, z: 0,
+    width: 1, height: 2, depth: 1,
+    color: "#4a90d9"
+});
+renderer.render();</pre>
+    </div>
+
+    <div class="callout">
+        <div class="callout-title">看到黑色或空白？</div>
+        <p>先检查容器高度是否为 0，再检查浏览器控制台是否有 WebGL 初始化错误。具体排查见 <a href="./index.html?doc=help#webgl">帮助页</a>。</p>
+    </div>
+
+    <h3 id="camera">相机不是“视角”，是三个角度</h3>
+    <p>暂时不用记矩阵公式。把 <code>alpha</code> 理解成左右转，<code>beta</code> 理解成上下俯仰，<code>distance</code> 理解成离物体多远。修改这三个数，再调用 <code>render()</code>，就能看到视角变化。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">camera.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">renderer.camera.alpha = 45;
+renderer.camera.beta = 30;
+renderer.camera.distance = 5.2;
+renderer.render();</pre>
+    </div>
+
+    <p>如果画面是斜的，不要急着改相机。先确认你的场景有没有把 Y 轴当成“上”，以及盒体的 <code>height</code> 是否落在 Y 方向。</p>
+
+    <h2 id="chapter-02">第 02 章：点、线、曲面</h2>
+    <p>柱体适合表达“一个值”，散点适合表达“离散样本”，折线适合表达“趋势和边界”，曲面适合表达“二维网格上的连续高度”。它们都使用同一套世界坐标：X 向右，Y 向上，Z 向屏幕内。</p>
+
+    <p>下面把一组正弦高度画成曲面，并在曲面上叠加折线和采样点。注意 <code>values[zIndex][xIndex]</code> 的顺序：行对应 Z，列对应 X。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">surface.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const x = [-2, -1, 0, 1, 2];
+const z = [-2, -1, 0, 1, 2];
+const values = z.map((zv) => x.map((xv) => Math.sin(xv * 1.2) * 0.6 + Math.cos(zv * 1.2) * 0.4));
+
+renderer.begin();
+renderer.addAxes({
+    x: { min: -2, max: 2, ticks: 5, label: "X" },
+    y: { min: -1, max: 1, ticks: 5, label: "Y" },
+    z: { min: -2, max: 2, ticks: 5, label: "Z" }
+});
+
+// 曲面：每个网格交点生成一个高度
+renderer.addSurface({
+    x, z, values,
+    color: (x, y) => y > 0.45 ? "#f97316" : "#38bdf8",
+    wireframe: true,
+    opacity: 0.92
+});
+
+// 折线：必须是至少两个点，元素可以是数组或 { x, y, z }
+renderer.addLine({
+    points: [[-2, 0, 2], [-1, 0.5, 1], [0, 0.2, 0], [1, 0.7, -1], [2, 0.4, -2]],
+    color: "#e2e8f0"
+});
+
+// 散点：size 是逻辑像素直径，不随相机远近变化
+[[-1.5, 0, 0], [0, 0.2, 0], [1.5, 0.4, 0]].forEach(([px, py, pz]) => {
+    renderer.addPoint({ x: px, y: py, z: pz, size: 10, color: "#facc15" });
+});
+
+renderer.render();</pre>
+    </div>
+
+    <p>如果你只看到曲面没有线，先检查折线的 Y 是否落在曲面上方；如果曲面是黑的，检查 <code>values</code> 的行列是否传反。参数曲面不会自动生成坐标轴，轴需要单独调用 <code>addAxes</code>。</p>
+
+    <h2 id="chapter-03">第 03 章：颜色、透明与光照</h2>
+    <p>颜色可以写成 <code>#4a90d9</code>、<code>#4a90d9cc</code> 或 <code>rgba(74,144,217,0.8)</code>。最后一位或 alpha 参数是透明度；<code>opacity</code> 会再乘一次，所以两者不要重复叠到几乎看不见。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">light.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">renderer.setLight({
+    ambient: 0.35,                 // 环境光，越高明暗对比越弱
+    main: { intensity: 1.0 },      // 主光强度，也兼容直接写 intensity
+    direction: [0.5, 0.8, 0.4],    // 表面指向光源，长度会被归一化
+    color: [1, 0.93, 0.86]         // 暖白主光，给受光面染色
+});
+
+renderer.begin();
+[-2, 0, 2].forEach((x, index) => {
+    renderer.addBox({
+        x, y: 0, z: 0,
+        width: 1.2, height: 1.2 + index * 0.8, depth: 1.2,
+        color: ["#4a90d9", "#f97316", "#38bdf8"][index],
+        opacity: index === 1 ? 0.55 : 1
+    });
+});
+renderer.render();</pre>
+    </div>
+
+    <p>光照不是“越亮越好”。环境光过高会让所有面变成同一个颜色，主光过高容易让面向主光的面过曝；渲染器用 <code>abs(normal · light)</code> 做双面漫反射，背面不会整块发黑。先把环境光降到 0.3 左右，再调主光，通常更容易看出盒体的体积。完整公式、调参配方和“线/点不受光照”的边界见<a href="./index.html?doc=appearance#light">相机、光照与贴图</a>。</p>
+
+    <p>半透明图元之间会互相透出，当前渲染器按批次绘制，不保证复杂场景的逐像素透明排序。数据可视化里优先用“不同颜色 + 不同高度”区分系列，半透明只作为辅助。</p>
+
+    <h2 id="chapter-04">第 04 章：贴图与 UV</h2>
+    <p>贴图必须先加载完成，再交给渲染器；直接把图片 URL 传进去不会自动等待。浏览器里用 <code>Image</code> 的 <code>onload</code> 包一层 Promise，是最稳的写法。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">texture.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">function loadImage(src) {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.crossOrigin = "anonymous";     // 跨域图片必须由服务端允许 CORS
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = src;
+    });
+}
+
+const floor = await loadImage("./assets/machine-room/floor01.jpg");
+
+renderer.begin();
+renderer.addAxes({ x: { min: -2, max: 2 }, y: { min: 0, max: 3 }, z: { min: -2, max: 2 } });
+
+// 盒体五个可见面共用一张图，适合快速看材质
+renderer.addBox({
+    x: 0, y: 0, z: 0,
+    width: 1.5, height: 1.5, depth: 1.5,
+    texture: floor,
+    color: "#ffffff"
+});
+
+// 自定义平面：uvs 与 vertices 一一对应；大于 1 的 UV 会重复平铺
+const vertices = [
+    [-2, 0.01, -2], [2, 0.01, -2], [2, 0.01, 2],
+    [-2, 0.01, -2], [2, 0.01, 2], [-2, 0.01, 2]
+];
+const uvs = [
+    [0, 0], [4, 0], [4, 4],
+    [0, 0], [4, 4], [0, 4]
+];
+renderer.addMesh({ vertices, uvs, texture: floor, color: "#ffffff" });
+renderer.render();</pre>
+    </div>
+
+    <p><code>addMesh</code> 传了 <code>texture</code> 就必须同时传 <code>uvs</code>，而且数量要和顶点一致；只传贴图不传 UV 会报参数错误。图片不是 2 的幂时，渲染器会先缩放到最近的 2 的幂尺寸，再启用重复平铺，所以地板类贴图可以直接用 <code>4</code> 这样的 UV 值；非等比图片会在这一步被拉伸，需要保持比例时先裁成 2 的幂方形。运行时换图、跨域和释放边界见<a href="./index.html?doc=appearance#texture">相机、光照与贴图</a>。</p>
+
+    <p>如果贴图发黑，先检查图片是否跨域、是否已经加载完成；如果是 <code>addBox</code>，还要注意盒体的五个面共用同一张图，不能给每个面单独指定不同图片。</p>
+
+    <h2 id="chapter-05">第 05 章：拾取与交互</h2>
+    <p>拾取是把鼠标的屏幕坐标反查成场景里的图元。渲染器提供 <code>hitTest(x, y)</code>，参数是相对挂载容器的 CSS 像素，不是 <code>event.pageX</code>。业务字段放在 <code>userData</code> 里，命中后原样返回。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">pick.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const info = document.querySelector("#info");
+
+renderer.begin();
+[
+    { x: -1.5, name: "华东", value: 32 },
+    { x: 0, name: "华南", value: 48 },
+    { x: 1.5, name: "华北", value: 21 }
+].forEach((item) => {
+    renderer.addBox({
+        x: item.x, y: 0, z: 0,
+        width: 1, height: item.value / 10, depth: 1,
+        color: "#4a90d9",
+        seriesIndex: 0,
+        dataIndex: item.x,
+        userData: item
+    });
+});
+renderer.render();
+
+stage.addEventListener("pointerup", (event) => {
+    const rect = stage.getBoundingClientRect();
+    const hit = renderer.hitTest(event.clientX - rect.left, event.clientY - rect.top);
+    if (!hit || !hit.userData) {
+        info.textContent = "没有命中";
+        return;
+    }
+    info.textContent = `${hit.userData.name}：${hit.userData.value}`;
+});</pre>
+    </div>
+
+    <p>柱体按投影后的凸包命中，散点按屏幕圆形命中，网格按包围盒命中；它不是逐三角形的精确射线拾取。对数据图来说这足够用，而且成本低。需要精确模型拾取时，应该在业务层做射线或 GPU 拾取，不要指望 <code>hitTest</code> 返回三角面编号。</p>
+
+    <p>如果点击没有反应，先检查挂载容器上是否有别的元素盖住了画布，再检查坐标是否用了 <code>pageX/pageY</code>。容器滚动或缩放后，<code>getBoundingClientRect()</code> 仍然是最可靠的换算基准。</p>
+
+    <h2 id="chapter-06">第 06 章：加载 glTF / GLB 模型</h2>
+    <p>glTF 是运行时标准格式，GLB 是把 JSON、顶点和贴图打包在一起的单文件版本。加载器放在独立入口，不会进入核心包；如果你的页面不加载模型，就不会为解析器付出首屏体积。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">model.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">import { Renderer3D } from "@vislite/renderer3d";
+import { gltf } from "@vislite/renderer3d/gltf";
+
+const renderer = new Renderer3D(stage, {
+    camera: { alpha: 24, beta: -38, distance: 17, center: [0, 3, 0] }
+});
+
+const asset = await gltf.load("./assets/machine-room/machineRoom.gltf");
+
+renderer.begin();
+renderer.addAxes({
+    x: { min: -8, max: 8 }, y: { min: 0, max: 8 }, z: { min: -8, max: 8 }
+});
+renderer.addModel(asset);
+renderer.render();
+
+console.log(asset.nodes.length, asset.meshes.length, asset.metadata.warnings);</pre>
+    </div>
+
+    <p><code>gltf.load()</code> 接受 URL、<code>ArrayBuffer</code> 或 <code>File</code>。<code>.gltf</code> 只是 JSON，顶点通常在旁边的 <code>.bin</code>，贴图也在同目录；加载器会自动按相对路径取。跨域时要让服务端返回 CORS 头。分发时优先用自包含的 <code>.glb</code>，少一个文件就少一类路径错误。</p>
+
+    <p><code>addModel</code> 会把节点矩阵烘焙成世界坐标再加入场景，所以加载后直接改节点位置不会影响已经加入的图元。需要编辑节点请用下一章的模型编辑器；模型自带节点动画时，用 <code>addAnimatedModel</code> 取回控制器，在渲染循环里推进时间即可：</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">animation.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const controller = renderer.addAnimatedModel(asset);
+controller.play();
+
+let last = performance.now();
+function frame(now) {
+    const delta = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    controller.update(delta);
+    renderer.render();
+    requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);</pre>
+    </div>
+
+    <p>控制器支持节点 <code>translation / rotation / scale / weights</code>，并会用 <code>JOINTS_0 / WEIGHTS_0</code> + <code>JOINTS_1 / WEIGHTS_1</code> 的 8 权重 CPU 蒙皮跟随关节动画；morph target 支持 <code>POSITION / NORMAL</code> 增量、mesh / node weights 与 weights 动画。<code>KHR_animation_pointer</code> 的节点 TRS / weights 指针已映射，材质与贴图指针仍按静态处理。动画每帧在 CPU 重建模型图元并计算蒙皮矩阵，适合文档与中小模型，超大骨骼场景应改用 GPU 蒙皮。</p>
+
+    <h3 id="obj-stl-ply">OBJ、STL、PLY 也走同一条渲染路径</h3>
+    <p>glTF 不是唯一来源。日常拿到手的还有建模软件导出的 OBJ、3D 打印的 STL、扫描或点云工具导出的 PLY。它们各自有独立入口，解析后仍是同一份 ModelAsset，所以不需要为每种格式再学一套渲染 API。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">formats.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">import { Renderer3D } from "@vislite/renderer3d";
+import { obj } from "@vislite/renderer3d/obj";
+import { stl } from "@vislite/renderer3d/stl";
+import { ply } from "@vislite/renderer3d/ply";
+
+const renderer = new Renderer3D(stage);
+
+const chair = await obj.load("./models/chair.obj");
+renderer.addModel(chair);
+
+const bracket = await stl.load("./models/bracket.stl");
+renderer.addModel(bracket);
+
+const cloud = await ply.load("./models/cloud.ply");
+renderer.addModel(cloud);
+
+renderer.render();</pre>
+    </div>
+
+    <p>OBJ 会沿着 <code>mtllib</code> 去读同目录的 MTL 和 <code>map_Kd</code> 贴图；浏览器多文件选择时，把 OBJ、MTL、贴图一起放进 <code>{ files }</code> 即可。STL 自动识别二进制和 ASCII，只有一个网格、没有材质；PLY 支持 ASCII 与两种字节序的二进制，并把顶点颜色带进渲染器。</p>
+
+    <p>不要期待它们提供 glTF 的能力：OBJ 没有 PBR 金属粗糙度，STL 没有 UV，PLY 的字段含义取决于导出工具。加载器不会伪造缺失数据；拿到的 <code>metadata.warnings</code> 应该显示到界面上，而不是悄悄吞掉。OBJ / STL / PLY 不提供节点动画、蒙皮、FBX 和 Draco；glTF 的节点 TRS 动画与 8 权重蒙皮是当前唯一支持的动画路径。</p>
+
+    <h2 id="chapter-07">第 07 章：模型编辑器</h2>
+    <p>编辑器是文档站里的独立 PWA，不是 npm 包的一部分。打开 <code>docs/editor/index.html</code> 后，可以从空场景创建基础对象，也可以导入 glTF / GLB、OBJ / STL / PLY 或编辑器保存的 <code>.scene.json</code>；在左侧场景树管理对象，在右侧检查器修改 TRS 与材质，也可以直接在视口拖拽。</p>
+
+    <ol>
+        <li><strong>导入：</strong>优先选 <code>.glb</code>；如果选 <code>.gltf</code>，把同目录的 <code>.bin</code> 和贴图一起选中。</li>
+        <li><strong>检查：</strong>看状态栏的节点、Mesh、材质、贴图数量，以及三角形 / 线 / 点统计，确认资源没有漏。</li>
+        <li><strong>新建与添加：</strong>空状态可直接“新建场景”，默认生成相机 / 灯光 / 地面；也可以用 Shift+A 或“＋ 添加”创建立方体、平面、球体、圆柱体；窄屏顶栏的 <code>＋</code> 也能新建。</li>
+        <li><strong>对象管理：</strong>在场景树按 F2 内联重命名，<code>Cmd/Ctrl + D</code> 复制，Delete 删除；复制会克隆材质但共享几何 buffer。</li>
+        <li><strong>变换：</strong>检查器数字输入支持方向键步进，轴标签可横向拖拽调值；视口提供移动箭头、旋转环和缩放方块，开启吸附后按网格步进。</li>
+        <li><strong>材质：</strong>材质页修改 HEX / Alpha / 金属度 / 粗糙度 / Alpha 模式；多 primitive 的 Mesh 用 Primitive 下拉切换，每个 primitive 独立编辑材质；基础贴图只从本地上传，清除贴图会回收没有任何材质引用的纹理资源。视口实时预览 Base color，并把金属度 / 粗糙度 / Emissive 折算成整体色调和明暗近似；Normal / ORM 仍只保存，不参与当前着色。</li>
+        <li><strong>相机与灯光：</strong>选中相机辅助节点后，可以在对象页改透视 / 正交、FOV、近远裁和正交尺寸，并用“从机位查看”切到该相机视角；选中灯光后可改颜色、强度、环境光，并用“设为主光”决定多个灯光里哪一盏驱动视口，灯光在场景中的位置决定主光方向。</li>
+        <li><strong>动画层与约束：</strong>动画 dock 的“层”按钮打开抽屉。动画层可以指定剪辑、权重、速度和偏移，多个启用层按权重混合；约束支持朝向目标、复制旋转和两骨 IK，IK 以选中节点为末端、父级和祖父级为骨链、目标节点位置为牵引点。层和约束只影响动画预览，不会改原始节点。</li>
+        <li><strong>撤销：</strong><code>Ctrl/Cmd + Z</code> 撤销，<code>Ctrl/Cmd + Shift + Z</code> 重做；结构、材质、贴图、变换、动画层和约束都会进入历史，相机移动和“从机位查看”的视角切换不记录。</li>
+        <li><strong>导出：</strong>“导出 GLB”和“导出 ModelAsset JSON”都会过滤相机 / 灯光 / 地面辅助对象；场景里只有辅助对象时不会导出。“保存”得到包含辅助对象的编辑器工程 <a href="../editor/scene-format.md"><code>.scene.json</code></a>，方便下次继续改；字段结构见工程格式说明。</li>
+    </ol>
+
+    <p>材质预览使用简化光照：金属度 / 粗糙度 / Emissive 只折算成整体色调和明暗，不会产生真实高光、环境反射或逐像素金属反射；MASK 的 cutoff 也不执行逐片元裁切。这些参数仍会写入工程和 GLB。GLB 导出会保留动画、蒙皮和 morph 数据并写出，但 FBX、Draco 与材质 / 贴图动画指针暂不支持。动画层和约束是编辑器预览状态，会随工程保存，但不会改写 GLB 的原始动画；PWA 安装需要 HTTPS 或 localhost，直接双击本地 HTML 打不开；离线缓存只缓存编辑器壳与示例资源，用户导入的模型不会自动写入缓存。</p>
+
+    <h2 id="chapter-08">第 08 章：放进真实项目</h2>
+    <p>真实页面和教程最大的差别是容器会变、设备像素比会变、组件会卸载。把这三件事处理好，比继续加图元更重要。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">app.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const renderer = new Renderer3D(stage, {
+    dpr: window.devicePixelRatio || 1,
+    camera: { alpha: 30, beta: 45, distance: 6 }
+});
+
+const observer = new ResizeObserver(() => {
+    renderer.resize();          // 读取容器新的 clientWidth / clientHeight
+    renderer.render();
+});
+observer.observe(stage);
+
+function dispose() {
+    observer.disconnect();
+    renderer.dispose();         // 移除画布、释放 buffer / shader / 纹理
+}
+
+// 只有真正需要模型时才加载独立入口，避免首屏带上解析器
+async function showModel() {
+    const { gltf } = await import("@vislite/renderer3d/gltf");
+    const asset = await gltf.load("./models/product.glb");
+    renderer.begin().addModel(asset).render();
+}</pre>
+    </div>
+
+    <p><strong>打包：</strong>核心入口是 <code>@vislite/renderer3d</code>，模型入口是 <code>@vislite/renderer3d/gltf</code>。不要把两个入口都挂在首屏；用动态 <code>import()</code> 把模型页拆出去，主包只留渲染器。</p>
+
+    <p><strong>性能：</strong>静态模型只加载一次，不要在 <code>requestAnimationFrame</code> 里反复 <code>begin + addModel + render</code>。节点动画用 <code>addAnimatedModel()</code>，不要把整个模型在每帧重新 <code>addModel</code>；控制器只替换自己的图元并重建一次顶点，蒙皮网格额外按顶点混合 4 个关节矩阵。大量重复物体优先合并网格，贴图尺寸控制在业务实际需要的分辨率。</p>
+
+    <p><strong>清理：</strong>组件卸载时调用 <code>dispose()</code>，并断开 <code>ResizeObserver</code>；否则重新进入页面会叠加画布和 WebGL 上下文。模型贴图由渲染器统一释放，业务侧不需要再单独销毁。</p>
+
+    <p>想直接看可运行结果，可以去 <a href="./index.html?doc=examples">示例库</a>；想查某个方法的精确参数，去 <a href="./index.html?doc=api">API 总览</a>，再按方法进入对应子页。</p>
+</article>

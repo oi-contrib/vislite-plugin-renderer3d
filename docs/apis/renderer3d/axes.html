@@ -1,0 +1,23 @@
+<article class="doc-article" data-doc="axes">
+    <h1 id="axes">坐标轴</h1>
+    <p class="lead">用于给三维图形一个可读的参考系：三条主轴、地面网格、刻度和轴名。坐标轴本身写入折线，轴名与刻度文字由 <code>render()</code> 投影到画布上方的 DOM overlay，缩放时仍然是清晰的 2D 文本。文字默认在最前，但渲染器会用相机射线检测不透明 <code>mesh / box</code>：被模型挡住的刻度会自动隐藏，线框、点和折线不参与遮挡。</p>
+            <h2 id="addAxes">addAxes：添加坐标轴与刻度</h2>
+            <p>适合在示例、调试视图或数据图表中快速建立 Y-up 的方向感；轴方向固定为 Y 向上，地面是 X / Z 平面。想隐藏网格或刻度时，用 <code>showGrid</code>、<code>showTicks</code> 和 <code>showLabels</code> 控制。</p>
+<h3 id="axes-options">参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>x / y / z</code></td><td>object</td><td>{ min: -1, max: 1, ticks: 5 }</td><td>每个轴可设 <code>min</code>、<code>max</code>、<code>ticks</code>（数量或数组）、<code>label</code>、<code>formatter</code>、<code>showLabels</code>。</td></tr>
+                        <tr><td><code>color</code></td><td>string</td><td>#8b98ab</td><td>主轴与刻度线颜色。</td></tr>
+                        <tr><td><code>gridColor</code></td><td>string</td><td>rgba(148,163,184,.22)</td><td>地面网格颜色。</td></tr>
+                        <tr><td><code>labelColor</code></td><td>string</td><td>#aeb9c8</td><td>刻度文字颜色；轴名会额外提亮。</td></tr>
+                        <tr><td><code>fontSize</code></td><td>number</td><td>11</td><td>刻度字号，轴名自动 +1。</td></tr>
+                        <tr><td><code>showGrid</code></td><td>boolean</td><td>true</td><td>显示地面网格。</td></tr>
+                        <tr><td><code>showTicks</code></td><td>boolean</td><td>true</td><td>显示刻度线。</td></tr>
+                        <tr><td><code>showLabels</code></td><td>boolean</td><td>true</td><td>显示轴名与刻度文字。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </article>

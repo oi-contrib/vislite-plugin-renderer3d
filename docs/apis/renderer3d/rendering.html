@@ -1,0 +1,141 @@
+<article class="doc-article" data-doc="rendering">
+<h1 id="rendering">渲染、投影与透明</h1>
+<p class="lead">Renderer3D 只使用 WebGL：柱体、散点、折线、网格和曲面会合并进一个交错顶点缓冲，再按三角形、线、点三段绘制；带贴图的盒体/网格按纹理单独绘制。这里说明顶点布局、投影模式、透明混合与 DPR 处理。</p>
+
+<section>
+            <h2 id="webgl">WebGL 渲染</h2>
+            <p>所有图元合并进一个交错顶点缓冲，顶点步长为 44 字节：</p>
+
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>attribute</th><th>分量</th><th>偏移</th><th>用途</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>aPosition</code></td><td>3</td><td>0</td><td>世界坐标</td></tr>
+                        <tr><td><code>aNormal</code></td><td>3</td><td>12</td><td>法线，参与漫反射；线和点跳过光照</td></tr>
+                        <tr><td><code>aColor</code></td><td>4</td><td>24</td><td>RGBA 颜色，alpha 已乘图元 <code>opacity</code></td></tr>
+                        <tr><td><code>aSize</code></td><td>1</td><td>40</td><td>散点逻辑直径；三角形为 0，线为 -1（跳过光照）</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>缓冲区按“所有三角形顶点 → 所有线顶点 → 所有散点顶点”分段写入，再分三次绘制：<code>TRIANGLES</code>、<code>LINES</code>、<code>POINTS</code>。即使业务侧交替添加不同图元，绘制区间也不会错位。</p>
+
+            <p>顶点着色器通过 <code>gl_PointSize = aSize * uPointScale</code> 输出点尺寸，其中 <code>uPointScale</code> 已乘入 DPR。片元着色器用 <code>gl_PointCoord</code> 裁圆；三角形做双面漫反射，线直接输出顶点色，alpha 来自顶点色。</p>
+
+            <div class="callout">
+                <div class="callout-title">批次写入顺序是硬约束</div>
+                <p>三角形、线、点必须各自连续。插件先收集三段顶点，再一次性上传，因此业务侧不需要关心图元添加顺序。</p>
+            </div>
+        </section>
+
+<section>
+            <h2 id="projection">投影模式</h2>
+            <p><code>camera.projection</code> 支持 <code>"perspective"</code> 与 <code>"orthographic"</code>。透视模式继续使用 <code>fov / distance</code>；正交模式使用 <code>orthoSize</code> 作为视口半高，宽度按容器宽高比展开。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">orthographic.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">import { Renderer3D } from "@vislite/renderer3d";
+
+const renderer = new Renderer3D(stage, {
+    camera: {
+        projection: "orthographic",
+        orthoSize: 2.5,
+        center: [0, 0, 0],
+        alpha: 24,
+        beta: 38
+    }
+});
+
+renderer.begin()
+    .addLine({
+        points: [[-2, 0, -2], [2, 0, -2]],
+        color: "rgba(148, 163, 184, 0.55)"
+    })
+    .render();</pre>
+            </div>
+
+            <p>正交投影下，远处物体不会因为距离变小；适合 Line3D、工程网格和需要稳定尺寸标注的场景。拾取仍使用同一套投影矩阵，<code>project()</code> 返回的 NDC z 继续参与“最近图元”比较。</p>
+        </section>
+
+<section>
+            <h2 id="alpha">透明与材质</h2>
+            <p>颜色支持 <code>#rgb</code>、<code>#rgba</code>、<code>#rrggbb</code>、<code>#rrggbbaa</code>、<code>rgb()</code>、<code>rgba()</code>。图元级 <code>opacity</code> 会与颜色自带 alpha 相乘，再写入 <code>aColor.a</code>。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">transparent.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">renderer.begin()
+    .addBox({
+        x: 0, y: 0, z: 0,
+        width: 1, height: 1, depth: 1,
+        color: "rgba(56, 189, 248, 0.7)",
+        opacity: 0.85
+    })
+    .addSurface({
+        x: [-1.5, 0, 1.5],
+        z: [-1.5, 0, 1.5],
+        values: [[0, 0.4, 0], [0.4, 0.9, 0.4], [0, 0.4, 0]],
+        color: "rgba(249, 115, 22, 0.55)",
+        opacity: 0.9
+    })
+    .render();</pre>
+            </div>
+
+            <p>透明混合使用 <code>SRC_ALPHA / ONE_MINUS_SRC_ALPHA</code>。当前按图元添加顺序绘制，没有对透明三角形做逐面排序；多层透明曲面或透明柱体重叠时，建议降低不透明度、拆分批次，或在图表层先做深度排序。</p>
+        </section>
+
+<section>
+            <h2 id="texture">贴图批次</h2>
+            <p>带 <code>texture</code> 的盒体与三角网格使用独立着色器：顶点格式在原有 position/normal/color/size 之后追加 uv，片元按 <code>texture2D</code> 采样并与顶点色、漫反射相乘。图片由业务侧加载完成后传入，渲染器不做异步加载。</p>
+            <p>一个 draw call 只能绑定一张纹理，因此每个带贴图的盒体/网格都会单独绘制一次（即使共用同一张图），没有贴图的图元仍走原来的合并批次。WebGL1 的 <code>REPEAT</code> 要求 2 的幂纹理，非 2 的幂图片会先缩放到最近的 2 的幂尺寸画布再上传，地面这类需要平铺的 UV 可以直接大于 1。图片加载、跨域、换图、比例拉伸与释放边界见<a href="./index.html?doc=appearance#texture">相机、光照与贴图</a>。</p>
+
+            <h2 id="fallback">WebGL 不可用</h2>
+            <p>渲染器只提供 WebGL 路径。构造时 WebGL 初始化失败会清理残留画布并抛出错误：</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">error.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">try {
+    const renderer = new Renderer3D(stage, { width: 640, height: 420 });
+} catch (error) {
+    // WebGL is not available...
+    stage.textContent = "当前环境不支持 WebGL，无法渲染 3D 图表。";
+}</pre>
+            </div>
+
+            <p>这样调用方可以明确处理无 WebGL 的环境，而不是拿到一个“接口正常但画面空白”的渲染器。</p>
+        </section>
+
+<section>
+            <h2 id="resize">尺寸与 DPR</h2>
+            <p><code>dpr</code> 与 <code>pixelRatio</code> 等价，只放大画布 backing store，不改变逻辑坐标。逻辑尺寸仍由 <code>width</code> / <code>height</code> 决定。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">resize.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">window.addEventListener("resize", () => {
+    renderer.resize(stage.clientWidth, 420);
+    renderer.render();
+});</pre>
+            </div>
+
+            <p><code>resize()</code> 会同步逻辑尺寸、相机、画布 backing store 与 WebGL viewport，并清空旧投影缓存，避免拾取仍命中原尺寸的图元。</p>
+        </section>
+</article>

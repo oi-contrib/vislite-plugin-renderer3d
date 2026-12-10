@@ -1,0 +1,324 @@
+<article class="doc-article" data-doc="appearance">
+    <h1 id="appearance">相机、光照与贴图</h1>
+    <p class="lead">这一页把“画面为什么是这样”讲完整：相机决定从哪里看，光照决定三角形面有多亮，贴图决定表面长什么样。三者的参数都不多，但默认值和边界条件容易踩坑；下面按使用顺序给出完整字段、可复制的配方和当前能力边界。</p>
+
+    <section>
+        <h2 id="camera">相机：球面坐标，不是一组欧拉角</h2>
+        <p>相机始终看向 <code>center</code>，自身位置由 <code>distance</code>、<code>alpha</code>、<code>beta</code> 三个量算出。单位都是度，不是弧度。可以把它理解成“绕着注视点的一颗卫星”：</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">camera-position.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">eye.x = center.x + distance * cos(alpha) * sin(beta);
+eye.y = center.y + distance * sin(alpha);
+eye.z = center.z + distance * cos(alpha) * cos(beta);</pre>
+        </div>
+        <p><code>alpha</code> 是仰角：0 在水平面，正值从上往下看，90 在正上方；<code>beta</code> 是水平旋转角：0 在 +Z 方向，90 在 +X 方向。相机不会自动限制角度，<code>alpha</code> 接近 ±90 时 <code>lookAt</code> 的 up 向量会退化，交互里通常夹在 -85～85；<code>beta</code> 可以持续累加，超过 360 也等价。</p>
+
+        <h3 id="camera-options">完整字段</h3>
+        <div class="table-wrap">
+            <table class="api-table api-options">
+                <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                <thead><tr><th>字段</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                <tbody>
+                    <tr><td><code>projection</code></td><td>"perspective" | "orthographic"</td><td>"perspective"</td><td>透视或正交，<code>render()</code> 时生效。</td></tr>
+                    <tr><td><code>fov</code></td><td>number</td><td>50</td><td>透视模式的垂直视场角，单位度。</td></tr>
+                    <tr><td><code>orthoSize</code></td><td>number</td><td>2.5</td><td>正交模式的视口半高，世界单位；半宽为 <code>orthoSize * width / height</code>。</td></tr>
+                    <tr><td><code>near / far</code></td><td>number</td><td>0.1 / 100</td><td>裁剪面。物体距离超出范围会被裁掉，改大场景时先检查 <code>far</code>。</td></tr>
+                    <tr><td><code>center</code></td><td>number[]</td><td>[0, 0, 0]</td><td>注视点；平移画面本质上是改这个点，不是改 <code>alpha</code>。</td></tr>
+                    <tr><td><code>distance</code></td><td>number</td><td>4.2</td><td>相机到注视点的距离。透视下越远物体越小；正交下只影响裁剪，不改变大小。</td></tr>
+                    <tr><td><code>alpha</code></td><td>number</td><td>30</td><td>仰角，单位度。</td></tr>
+                    <tr><td><code>beta</code></td><td>number</td><td>45</td><td>水平旋转，单位度。</td></tr>
+                    <tr><td><code>width / height</code></td><td>number</td><td>容器尺寸</td><td>由构造参数或 <code>resize()</code> 设置，决定宽高比；不要只改这两个字段而不重建视口。</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <p>相机字段是普通属性，改完不会自动重绘；下一次 <code>render()</code> 才会用新参数。内部只在 <code>renderer.render()</code>、<code>renderer.project()</code> 或直接调用 <code>camera.update()</code> 时重算矩阵。轨道控制、滚轮缩放、双击复位都不是内置行为，需要业务侧监听指针事件后改字段。</p>
+
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">orbit.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">const camera = renderer.camera;
+const MIN_ALPHA = -85, MAX_ALPHA = 85;
+let dragging = false, lastX = 0, lastY = 0;
+
+stage.addEventListener("pointerdown", (event) => {
+    dragging = true;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    stage.setPointerCapture(event.pointerId);
+});
+
+stage.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+
+    camera.beta += dx * 0.35;
+    camera.alpha = Math.max(MIN_ALPHA,
+        Math.min(MAX_ALPHA, camera.alpha - dy * 0.3));
+    renderer.render();
+});
+
+stage.addEventListener("pointerup", (event) => {
+    dragging = false;
+    stage.releasePointerCapture(event.pointerId);
+});
+
+stage.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    camera.distance = Math.max(1.2,
+        Math.min(24, camera.distance + event.deltaY * 0.002));
+    renderer.render();
+}, { passive: false });</pre>
+        </div>
+
+        <h3 id="camera-fit">自动取景：根据包围盒算 distance</h3>
+        <p>没有 <code>fitView()</code> 之类的内置方法；取景就是把 <code>center</code> 放到包围盒中心，再按视场角算一个足够大的 <code>distance</code>。半径 <code>r</code> 需要同时覆盖垂直和水平视场，下面的写法对高窄容器也成立：</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">fit-view.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">function fitView(renderer, bounds, padding = 1.2) {
+    const { min, max } = bounds;
+    const center = [
+        (min[0] + max[0]) / 2,
+        (min[1] + max[1]) / 2,
+        (min[2] + max[2]) / 2
+    ];
+    const radius = Math.max(
+        Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2,
+        0.001
+    );
+    const camera = renderer.camera;
+    const aspect = renderer.width / (renderer.height || 1);
+    const halfFov = camera.fov * Math.PI / 360;
+    const halfHorizontal = Math.atan(Math.tan(halfFov) * aspect);
+
+    camera.center = center;
+    if (camera.projection === "orthographic") {
+        camera.orthoSize = Math.max(radius, radius / aspect) * padding;
+    } else {
+        camera.distance = radius / Math.sin(Math.min(halfFov, halfHorizontal)) * padding;
+    }
+    renderer.render();
+}</pre>
+        </div>
+        <p><code>bounds</code> 可以是自己的数据包围盒，也可以遍历 <code>renderer.scene.primitives</code> 求每个图元的最小/最大值；模型场景可以直接用 <code>ModelAsset.metadata.bounds</code>。正交模式下 <code>distance</code> 仍要大于 <code>near</code>，否则近裁剪会切掉画面。</p>
+
+        <h3 id="camera-project">屏幕坐标与点击</h3>
+        <p><code>renderer.project(x, y, z)</code> 返回 <code>[screenX, screenY, ndcDepth]</code>，可以直接拿来放 DOM 标签；反过来的拾取用 <code>renderer.hitTest(offsetX, offsetY)</code>。两者使用同一套 MVP，正交和透视都一致。</p>
+
+        <h3 id="camera-members">相机高级成员</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>成员</th><th>返回</th><th>用途</th></tr></thead>
+                <tbody>
+                    <tr><td><code>camera.eye()</code></td><td>number[]</td><td>当前相机世界坐标；用于调试、雾效或自定义拾取射线。</td></tr>
+                    <tr><td><code>camera.matrix()</code></td><td>number[]</td><td>列主序 MVP；需要和自定义 shader/后处理对齐时使用。</td></tr>
+                    <tr><td><code>camera.project(x, y, z)</code></td><td>number[]</td><td>与 <code>renderer.project()</code> 相同，但使用相机自身的 <code>width/height</code>。</td></tr>
+                    <tr><td><code>camera.update()</code></td><td>this</td><td>字段改完后强制重算 eye / MVP；正常渲染会自己调用。</td></tr>
+                    <tr><td><code>camera.setSize(w, h)</code></td><td>this</td><td>内部视口尺寸；业务请用 <code>renderer.resize()</code>，它会同时更新画布和相机。</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p>这几个读取方法取的是最近一次计算的缓存；直接改 <code>alpha / beta / distance / center</code> 后，先调用 <code>camera.update()</code>、<code>renderer.render()</code> 或 <code>renderer.project()</code> 再读，否则可能拿到旧位置或旧矩阵。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">project.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">const [x, y, depth] = renderer.project(0, 1.2, 0);
+label.style.transform = `translate(${x}px, ${y}px)`;
+label.style.opacity = depth > -1 && depth < 1 ? "1" : "0";
+
+const hit = renderer.hitTest(event.offsetX, event.offsetY);
+if (hit) console.log(hit.primitive, hit.point);</pre>
+        </div>
+    </section>
+
+    <section>
+        <h2 id="light">光照：一个环境项 + 一个可调方向与颜色的主光</h2>
+        <p>核心渲染器没有灯光对象，也没有灯位置。它只提供一个环境光强度和一个主光强度，主光方向默认是 <code>(0.4, 0.75, 0.5)</code>，可用 <code>direction</code> 改；<code>color</code> 给主光染色。三角形面的最终颜色是：</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">light-formula.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">color = baseColor * (ambient + (1 - ambient) * abs(normal · normalize(light)) * intensity * lightColor);</pre>
+        </div>
+        <p><code>abs()</code> 表示双面受光：网格绕序相反、或者相机看到背面时不会整块发黑，这一点和“背光面一定黑”的传统单面光照不同。环境光抬高整体亮度，主光负责面的明暗差；两者都没有范围限制，传大于 1 的值会过曝，传负数会反向压暗。</p>
+
+        <div class="table-wrap">
+            <table class="api-table api-options">
+                <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                <thead><tr><th>字段</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                <tbody>
+                    <tr><td><code>ambient</code></td><td>number | { intensity }</td><td>0.55</td><td>环境光；<code>0</code> 时只有主光，<code>1</code> 时所有面一样亮。也兼容 <code>{ intensity }</code> 写法。</td></tr>
+                    <tr><td><code>intensity</code></td><td>number</td><td>0.65</td><td>主光强度；只乘在方向光项上。</td></tr>
+                    <tr><td><code>direction</code></td><td>number[]</td><td>[0.4, 0.75, 0.5]</td><td>主光方向的三分量世界向量；渲染时归一化，零向量会被忽略。</td></tr>
+                    <tr><td><code>color</code></td><td>number[]</td><td>[1, 1, 1]</td><td>主光颜色 RGB；乘在方向光项上，给场景整体染色。</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <p><code>setLight()</code> 是合并更新，不是重置：只传 <code>ambient</code> 会保留原 <code>intensity / direction / color</code>；要恢复默认就同时传四个值。构造参数里的 <code>light</code> 和运行时是同一套字段，也兼容 <code>{ ambient: { intensity }, main: { intensity } }</code> 的对象写法。<code>direction</code> 是表面指向光源的世界向量，不是“光线传播方向”，不要传反；零向量会被忽略，避免着色器归一化出 NaN。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">light.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">// 默认：适合大多数柱体、曲面和模型
+renderer.setLight({ ambient: 0.55, intensity: 0.65 });
+
+// 图表更平、更清楚：减少明暗差，突出颜色
+renderer.setLight({ ambient: 0.8, intensity: 0.4 });
+
+// 更有体积感：允许暗面更暗，但不要低到看不清
+renderer.setLight({ ambient: 0.28, intensity: 0.95 });
+
+// 暖色侧光：direction 是表面指向光源的向量，长度会被归一化
+renderer.setLight({
+    direction: [0.6, 0.5, 0.3],
+    color: [1, 0.82, 0.6]
+});
+
+renderer.render();</pre>
+        </div>
+
+        <div class="callout">
+            <div class="callout-title">光照边界</div>
+            <p>只有三角形面参与光照：柱体、网格、曲面、贴图三角形都会算；<strong>折线和散点直接输出顶点色，完全不受 <code>setLight()</code> 影响</strong>。没有阴影、没有点光/聚光、没有高光、没有逐物体光照；需要这些效果时，应在顶点色或贴图上预先画好，而不是继续调 <code>ambient</code>。</p>
+            <p>贴图三角形同样按上面的公式乘漫反射，所以贴图发灰时先看 <code>light</code>，再看图片本身；颜色、贴图和光照是三次相乘，任何一项偏暗都会叠在一起。</p>
+        </div>
+    </section>
+
+    <section>
+        <h2 id="texture">贴图：先加载成图片对象，再交给图元</h2>
+        <p><code>texture</code> 的类型是 <code>TexImageSource</code>，不是 URL 字符串。渲染器不做异步加载，也没有“传 URL 自动下载”的入口；业务侧必须先等图片完成解码，再把它传进 <code>addBox</code> / <code>addMesh</code> / <code>update</code>。最稳的写法是包一层 Promise：</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">load-image.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">function loadImage(url) {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+        // 必须在 src 之前设置；同源图片可省略，跨域图片必须加
+        image.crossOrigin = "anonymous";
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error(`贴图加载失败：${url}`));
+        image.src = url;
+    });
+}
+
+const floorTexture = await loadImage("./assets/floor.jpg");
+renderer.begin()
+    .addMesh({
+        vertices: [
+            [-5, 0, -5], [5, 0, -5], [5, 0, 5],
+            [-5, 0, -5], [5, 0, 5], [-5, 0, 5]
+        ],
+        uvs: [
+            [0, 0], [4, 0], [4, 4],
+            [0, 0], [4, 4], [0, 4]
+        ],
+        texture: floorTexture,
+        color: "#ffffff"
+    })
+    .render();</pre>
+        </div>
+
+        <h3 id="texture-box">盒体贴图：五个可见面共用一张图</h3>
+        <p><code>addBox({ texture })</code> 会自动给前、后、左、右、顶五个可见面生成 UV，五个面用同一张图片，不能给每个面单独指定不同纹理。贴图盒体的默认颜色是白色，传 <code>color</code> 会作为乘法色调整体染色；想让贴图保持原色就传 <code>color: "#ffffff"</code> 或不传颜色。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">box-texture.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">const crate = await loadImage("./assets/crate.png");
+
+renderer.begin()
+    .addBox({
+        x: 0, y: 0, z: 0,
+        width: 1.2, height: 1.2, depth: 1.2,
+        texture: crate,
+        color: "#ffffff"
+    })
+    .render();</pre>
+        </div>
+
+        <h3 id="texture-mesh">网格贴图：UV 必须与顶点一一对应</h3>
+        <p><code>addMesh</code> 的每个三角形按顶点采样纹理，所以 <code>uvs.length</code> 必须等于 <code>vertices.length</code>，而且每个 <code>[u, v]</code> 与同下标的顶点绑定。UV 的原点在图片左下角；渲染器上传时会自动翻转 Y 轴，所以按常见图片坐标写 UV 也不会上下颠倒。UV 大于 1 会重复平铺，地板、墙面这类场景直接写 <code>0..4</code> 即可。</p>
+
+        <h3 id="texture-limits">尺寸、比例与性能边界</h3>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>情况</th><th>当前行为</th><th>建议</th></tr></thead>
+                <tbody>
+                    <tr><td>图片不是 2 的幂</td><td>先缩放绘制到最近的 2 的幂尺寸画布，再上传；<strong>非等比图片会被拉伸</strong></td><td>需要保持比例时，预先把图片裁成 2 的幂方形，或按目标宽高比预缩放。</td></tr>
+                    <tr><td>UV 超出 0..1</td><td>纹理模式固定为 <code>REPEAT</code>，超出部分重复平铺</td><td>地板用 4、8 等整数 UV；不要依赖 <code>CLAMP</code>。</td></tr>
+                    <tr><td>多个贴图图元</td><td>每个带贴图的盒体/网格各一次 draw call（即使共用同一张图）</td><td>大量重复物体优先合并网格或合图集；同一张图片对象重复使用，避免同 URL 多次上传。</td></tr>
+                    <tr><td>纹理分辨率过大</td><td>受 GPU <code>MAX_TEXTURE_SIZE</code> 限制，且不生成 mipmap</td><td>按实际显示尺寸准备贴图；远景地面不要直接上 8K 图。</td></tr>
+                    <tr><td>颜色与贴图叠加</td><td>最终颜色 = 顶点色 × 贴图色 × 光照；alpha = 顶点 alpha × 贴图 alpha</td><td>贴图发暗先检查 <code>color</code> 是否不是白色，再调 <code>light</code>。</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3 id="texture-update">运行时换图、去图和释放</h3>
+        <p>换图和改颜色一样是原地更新，不需要重建整个场景；下一次 <code>render()</code> 生效。盒体只换图时保留原有五个面的 UV；网格换图时原来的 <code>uvs</code> 仍在，除非同时改顶点。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">texture-update.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">const box = renderer.lastPrimitive;
+const next = await loadImage("./assets/crate-hover.png");
+
+renderer.update(box, { texture: next, color: "#ffffff" });
+renderer.render();
+
+// 去掉贴图，恢复纯色
+renderer.update(box, { texture: undefined, color: "#4a90d9" });
+renderer.render();</pre>
+        </div>
+        <p>纹理按图片对象缓存：同一个 <code>Image</code> / <code>Canvas</code> / <code>ImageBitmap</code> 重复传给多个图元只上传一次；同一个 URL 重新 <code>new Image()</code> 会成为新对象，重新上传。反过来，<strong>修改同一个 Canvas 的像素或替换同一个 Image 的 <code>src</code> 不会触发重传</strong>，因为缓存键仍是原对象；运行时换图请创建新对象再 <code>update()</code>。渲染器没有单张贴图的 <code>dispose()</code>，切换大图时优先复用已加载对象；销毁整个渲染器时 WebGL 上下文会释放，GPU 纹理随之释放。</p>
+
+        <div class="callout">
+            <div class="callout-title">贴图排查顺序</div>
+            <p>先看 <code>texture</code> 是不是已经 <code>onload</code> 的图片对象，再看跨域（<code>crossOrigin</code> 和响应头），然后看 <code>addMesh</code> 的 <code>uvs</code> 数量，最后才调 <code>light</code> 或 <code>color</code>。贴图完全黑、但纯色图元正常，通常不是相机或光照整体坏了。</p>
+        </div>
+    </section>
+
+    <section>
+        <h2 id="recipe">组合配方</h2>
+        <p><strong>固定视角的工程图：</strong>用 <code>orthographic</code>，<code>orthoSize</code> 按包围盒取景，<code>light</code> 调到 <code>{ ambient: 0.8, intensity: 0.4 }</code>，让颜色和线框优先于明暗。</p>
+        <p><strong>可旋转的产品/模型展示：</strong>用 <code>perspective</code>，保留默认 <code>fov: 50</code>，<code>distance</code> 由包围盒计算；光照用默认或 <code>{ ambient: 0.3, intensity: 0.9 }</code> 增强体积感。</p>
+        <p><strong>贴图地面 / 机房：</strong>贴图预先做成 2 的幂方形，UV 用整数平铺；相机降低 <code>alpha</code> 到 15～30 看地面，避免贴图在边缘被拉伸。</p>
+    </section>
+</article>

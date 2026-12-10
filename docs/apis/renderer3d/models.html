@@ -1,0 +1,61 @@
+<article class="doc-article" data-doc="models">
+    <h1 id="models">模型与动画</h1>
+    <p class="lead">这一页处理“已经解析好的模型”：把 <code>ModelAsset</code> 加入场景，以及用控制器播放 glTF 节点动画。文件解析入口在<a href="./index.html?doc=loaders">模型加载器</a>。</p>
+
+            <h2 id="addModel">addModel：把模型加入场景</h2>
+            <p>用于一次性加入静态模型，节点矩阵会在加入时烘焙成世界坐标；之后改节点位置不会影响已经加入的图元。需要编辑节点请使用模型编辑器，需要播放内置动画则用下面的 <code>addAnimatedModel()</code>。</p>
+            <h3 id="model-options">参数</h3>
+            <p>模型数据来自 <code>@vislite/renderer3d/gltf</code>、<code>/obj</code>、<code>/stl</code> 或 <code>/ply</code>，字段定义见 <a href="./index.html?doc=data-format">ModelAsset 规范</a>。节点矩阵在加入场景时烘焙成世界坐标，之后相机旋转不会改变模型内部结构。</p>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>asset</code></td><td>ModelAsset</td><td>—</td><td>加载器返回的统一模型对象。</td></tr>
+                        <tr><td><code>options.textures</code></td><td>boolean</td><td>true</td><td>设为 <code>false</code> 时不使用模型贴图，只按材质基色绘制。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="callout">
+                <div class="callout-title">模型加载入口是独立子路径</div>
+                <p><code>import { gltf } from "@vislite/renderer3d/gltf"</code>，然后 <code>const asset = await gltf.load("./model.glb")</code>，最后 <code>renderer.addModel(asset)</code>。核心包不解析模型文件，避免把 glTF 解析器打进所有业务的首屏。</p>
+            </div>
+
+            <h2 id="model-animation">addAnimatedModel：节点动画控制器</h2>
+            <p>如果 glTF 文件带 <code>animations</code>，用这个方法取回控制器：它维护一份节点副本，按时间更新 TRS，只替换自己加入的图元，所以页面里已有的坐标轴和其它图形不会被清掉。没有动画的模型也可以调用，控制器会停在静态姿态。</p>
+            <h3 id="animation-members">参数与成员</h3>
+            <p>glTF 里的 <code>animations</code> 会被解析成节点 TRS 通道。需要播放时用 <code>addAnimatedModel()</code>，不要直接 <code>addModel()</code>；后者按静态矩阵烘焙，不会逐帧更新。第二个参数与 <code>addModel()</code> 相同，支持 <code>{ textures: false }</code> 关闭模型贴图。控制器自己维护节点副本与图元，只替换自己加入的那一段，所以页面里已有的坐标轴和其它图形不会被清掉。</p>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>成员</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>play()</code></td><td>this</td><td>—</td><td>开始或继续播放；播放进度由 <code>update()</code> 推进。</td></tr>
+                        <tr><td><code>pause()</code></td><td>this</td><td>—</td><td>暂停，保留当前时间。</td></tr>
+                        <tr><td><code>update(dt)</code></td><td>this</td><td>—</td><td>播放中推进 <code>dt</code> 秒；超过片段时长后循环。</td></tr>
+                        <tr><td><code>seek(seconds)</code></td><td>this</td><td>0</td><td>跳到指定时间，暂停状态也会立即刷新画面。</td></tr>
+                        <tr><td><code>selectClip(name或index)</code></td><td>this</td><td>0</td><td>切换动画片段并把时间归零；名称不存在时保持原片段。</td></tr>
+                        <tr><td><code>clips / clipName / duration</code></td><td>string[] / string / number</td><td>—</td><td>片段列表、当前片段名、当前片段时长（秒）；<code>animation.duration</code> 可独立于最后一个关键帧。</td></tr>
+                        <tr><td><code>currentTime / playing</code></td><td>number / boolean</td><td>0 / false</td><td>当前时间与播放状态。</td></tr>
+                        <tr><td><code>dispose()</code></td><td>void</td><td>—</td><td>移除控制器加入的图元，不影响其它场景内容。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="code-card">
+                <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">animation.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const controller = renderer.addAnimatedModel(asset);
+controller.play();
+
+let last = performance.now();
+function frame(now) {
+    const delta = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    controller.update(delta);
+    renderer.render();
+    requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);</pre>
+            </div>
+            <p>当前播放节点 <code>translation / rotation / scale / weights</code>，线性旋转按四元数球面插值，<code>CUBICSPLINE</code> 使用关键帧切线与 Hermite 插值。蒙皮支持 glTF 的 <code>JOINTS_0 / WEIGHTS_0</code> 与 <code>JOINTS_1 / WEIGHTS_1</code> 两组关节，共 8 个权重；关节节点动画会带动蒙皮网格。morph target 支持 <code>POSITION / NORMAL</code> 增量、mesh / node weights 和 <code>weights</code> 通道，静态与动画预览都会按权重混合；<code>KHR_animation_pointer</code> 支持映射到节点的 <code>translation / rotation / scale / weights</code>；材质和贴图指针仍不处理。控制器每帧在 CPU 重建图元并计算蒙皮矩阵，适合文档和中小模型；超大骨骼场景后续应走 GPU 蒙皮。</p>
+        </article>

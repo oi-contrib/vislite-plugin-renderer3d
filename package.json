@@ -1,0 +1,89 @@
+{
+  "name": "@vislite/renderer3d",
+  "version": "0.1.0",
+  "description": "VISLite 3D 渲染器插件",
+  "main": "./dist/renderer3d.min.js",
+  "module": "./dist/renderer3d.esm.min.mjs",
+  "types": "./types/index.d.ts",
+  "typings": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/renderer3d.esm.min.mjs",
+      "default": "./dist/renderer3d.min.js"
+    },
+    "./gltf": {
+      "types": "./types/gltf.d.ts",
+      "import": "./dist/gltf.esm.min.mjs",
+      "default": "./dist/gltf.min.js"
+    },
+    "./*": "./*",
+    "./obj": {
+      "types": "./types/obj.d.ts",
+      "import": "./dist/obj.esm.min.mjs",
+      "default": "./dist/obj.min.js"
+    },
+    "./stl": {
+      "types": "./types/stl.d.ts",
+      "import": "./dist/stl.esm.min.mjs",
+      "default": "./dist/stl.min.js"
+    },
+    "./ply": {
+      "types": "./types/ply.d.ts",
+      "import": "./dist/ply.esm.min.mjs",
+      "default": "./dist/ply.min.js"
+    }
+  },
+  "unpkg": "./dist/renderer3d.min.js",
+  "jsdelivr": "./dist/renderer3d.min.js",
+  "files": [
+    "dist",
+    "src",
+    "types",
+    "README.md",
+    "LICENSE",
+    "AUTHORS.txt",
+    "CHANGELOG"
+  ],
+  "scripts": {
+    "dev": "oipage-cli run \"rollup --config ./rollup.config.js -w\" \"oipage-cli serve --open\"",
+    "build": "rollup --config ./rollup.config.js && terser ./dist/renderer3d.js --compress --mangle --output ./dist/renderer3d.min.js && terser ./dist/renderer3d.esm.mjs --module --compress --mangle --output ./dist/renderer3d.esm.min.mjs && terser ./dist/gltf.js --compress --mangle --output ./dist/gltf.min.js && terser ./dist/gltf.esm.mjs --module --compress --mangle --output ./dist/gltf.esm.min.mjs && terser ./dist/obj.js --compress --mangle --output ./dist/obj.min.js && terser ./dist/obj.esm.mjs --module --compress --mangle --output ./dist/obj.esm.min.mjs && terser ./dist/stl.js --compress --mangle --output ./dist/stl.min.js && terser ./dist/stl.esm.mjs --module --compress --mangle --output ./dist/stl.esm.min.mjs && terser ./dist/ply.js --compress --mangle --output ./dist/ply.min.js && terser ./dist/ply.esm.mjs --module --compress --mangle --output ./dist/ply.esm.min.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "rollup --config ./tests/rollup.config.js",
+    "test:watch": "rollup --config ./tests/rollup.config.js -w",
+    "docs:vendor": "node ./scripts/docs-vendor.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run docs:vendor && npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oi-contrib/vislite-plugin-renderer3d.git"
+  },
+  "author": {
+    "name": "zxl20070701",
+    "url": "https://zxl20070701.github.io/notebook/home.html"
+  },
+  "keywords": [
+    "vislite",
+    "plugin",
+    "renderer",
+    "3d",
+    "webgl"
+  ],
+  "license": "MIT",
+  "sideEffects": false,
+  "peerDependencies": {
+    "vislite": "^2.0.0"
+  },
+  "devDependencies": {
+    "@oipage/cli": "^1.0.0-alpha.1",
+    "@oipage/shader": "^0.1.0",
+    "@oipage/testjs": "^0.1.1",
+    "@rollup/plugin-commonjs": "^25.0.8",
+    "@rollup/plugin-node-resolve": "^15.2.3",
+    "@rollup/plugin-typescript": "^11.1.0",
+    "rollup": "^3.20.6",
+    "terser": "^5.17.1",
+    "tslib": "^2.5.0",
+    "typescript": "5.9.3"
+  }
+}

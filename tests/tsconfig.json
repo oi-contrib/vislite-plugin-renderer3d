@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2019",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": false,
+    "noImplicitAny": false,
+    "allowJs": true,
+    "checkJs": false,
+    "rootDir": "..",
+    "outDir": "./dist/.tsbuild",
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "lib": [
+      "DOM",
+      "ES2019"
+    ]
+  },
+  "include": [
+    "../src/**/*.ts",
+    "../types/**/*.d.ts",
+    "./**/*.ts"
+  ]
+}

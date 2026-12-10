@@ -1,0 +1,79 @@
+<article class="doc-article" data-doc="help">
+    <h1 id="help">常见问题</h1>
+    <p class="lead">先按现象定位，再决定改代码、改资源还是改打包。每节先给典型现象和排查顺序，再给最小修复动作；没有命中时带着浏览器、版本号、控制台报错和最小复现代码提 issue。</p>
+
+    <div class="callout">
+        <div class="callout-title">排查顺序</div>
+        <p>先看控制台与 Network，再看容器尺寸和 WebGL 上下文，最后才怀疑模型文件或打包入口。不要先改渲染参数。</p>
+    </div>
+
+    <h2 id="webgl">页面空白或初始化报错</h2>
+    <p><strong>典型现象：</strong>挂载容器可见，但画布没出现，或构造时抛出 WebGL 相关错误。</p>
+    <p><strong>先看容器尺寸。</strong>挂载元素的宽度或高度为 0 时，渲染器拿不到有效视口。给容器一个明确高度，例如 <code>height: 420px</code>。</p>
+    <p><strong>再看 WebGL。</strong>Renderer3D 只支持 WebGL；初始化失败会抛错，不会静默降级。捕获构造错误并展示占位提示，比让页面空白更容易排查。</p>
+
+    <h2 id="texture">贴图是黑的，或者地板不重复</h2>
+    <p><strong>典型现象：</strong>图片已加载，但模型发黑；或者地面只显示一张图，没有按 UV 重复。</p>
+    <p>WebGL1 下，非 2 的幂贴图不能直接使用 <code>REPEAT</code>。当前纹理批次会先把图片缩放到最近的 2 的幂尺寸，再上传；非等比图片会被拉伸，需要保持比例时先裁成 2 的幂方形。如果仍然发黑，检查图片是否跨域、是否已经 <code>onload</code> 完成。完整流程见<a href="./index.html?doc=appearance#texture">相机、光照与贴图</a>。</p>
+    <p><code>addMesh</code> 传了 <code>texture</code> 就必须同时传与顶点一一对应的 <code>uvs</code>，否则会直接抛参数错误。</p>
+
+    <h2 id="editing">想修改或删除一个已有图元</h2>
+    <p><strong>典型现象：</strong>数据更新后只想改一根柱子，或者要删掉一个散点，却不知道从哪里拿图元引用。</p>
+    <p><code>addBox</code> 等方法返回的是 <code>renderer</code>，不是图元；创建后读 <code>renderer.lastPrimitive</code> 保存句柄，再用 <code>renderer.update(primitive, patch)</code> 改字段、<code>renderer.remove(primitive)</code> 删除，最后 <code>renderer.render()</code>。整批数据切换才用 <code>begin()</code> 重建；逐条变化不要反复 <code>begin + add</code>。完整字段、动画示例和低层数组边界见<a href="./index.html?doc=editing">更新、删除与场景管理</a>。</p>
+
+    <h2 id="camera-light">相机或光照调了没变化</h2>
+    <p><strong>典型现象：</strong>改了 <code>camera.alpha</code> 或 <code>setLight()</code>，画面不动；或者调了光照，折线和散点完全没变。</p>
+    <p>相机和光照字段都不会自动重绘，改完必须调用 <code>renderer.render()</code>。光照只作用于三角形面：折线和散点直接输出顶点色，不受 <code>setLight()</code> 影响；主光方向、颜色、强度和叠加环境光都可调，但没有阴影、点光和高光。完整字段、取景公式和调参配方见<a href="./index.html?doc=appearance">相机、光照与贴图</a>。</p>
+
+    <h2 id="gltf-bin">.gltf 加载后没有顶点</h2>
+    <p><strong>典型现象：</strong>选择了一个 <code>.gltf</code> 文件，加载没有报致命错误，但场景里没有几何。</p>
+    <p><code>.gltf</code> 只是 JSON 描述，顶点通常在同目录的 <code>.bin</code> 文件里。只选 <code>.gltf</code> 不选 <code>machineRoom.bin</code> 时，编辑器会提示缺少外部文件，不会渲染半成品。分发模型时要么同时带上 <code>.bin</code> 和贴图，要么使用自包含的 <code>.glb</code>。</p>
+
+    <h2 id="model-loading">模型编辑器支持哪些格式与编辑能力</h2>
+    <p><strong>典型现象：</strong>想知道某个格式能不能导入、导入后能不能编辑或导出。</p>
+    <p>编辑器在浏览器本地解析 glTF 2.0 / GLB 2.0、OBJ、STL、PLY 与 <code>.scene.json</code>，支持 triangles、lines、points 图元（TRIANGLE_STRIP / FAN、LINE_STRIP / LOOP 会自动展开）、TRS 或矩阵节点、PBR 基础材质、sparse accessor、顶点颜色，以及嵌入贴图或同目录贴图。导入后可以选中节点，用检查器输入、轴标签拖拽或视口移动 / 旋转 / 缩放手柄编辑 TRS，支持吸附、撤销 / 重做，并可把工程保存成 <code>.scene.json</code> 后重新导入；也支持导出 GLB 和 <code>ModelAsset</code> JSON。外链 <code>.gltf</code> 需要同时选中 <code>.gltf</code>、<code>.bin</code> 和贴图文件，缺资源时会明确提示。</p>
+<p>除导入既有模型外，编辑器也可以从空场景开始：新建时默认带相机、灯光和地面；添加菜单可创建立方体、平面、球体、圆柱体。对象支持 F2 重命名、<code>Cmd/Ctrl + D</code> 复制、Delete 删除；层级树支持拖拽重挂父级、Ctrl / Cmd / Shift 多选、逐节点显隐与锁定，隐藏/锁定状态会写入 <code>.scene.json</code>。材质页可以修改 base color、Emissive、Alpha、金属度、粗糙度、法线强度、遮蔽强度和透明模式，并为 Base color / Metallic-Roughness / Normal / Emissive / Occlusion 五个槽位分别上传本地 PNG / JPEG / WebP / GIF；左侧资源面板可以直接把材质或贴图指派给当前 primitive。结构、材质、贴图、层级、变换与显隐 / 锁定都会进入历史记录。视口使用简化光照，实时预览 Base color 贴图，并把金属度 / 粗糙度 / Emissive 折算成整体色调和明暗近似；Normal / ORM 贴图、MASK cutoff 等不参与当前视口着色，但都会写入 .scene.json / GLB。相机检查器可以修改透视 / 正交、FOV、近远裁和正交尺寸，并可从节点机位查看；灯光检查器可以修改主光颜色、强度与叠加环境光，灯光在场景中的位置决定主光方向，多个灯光时只应用设为“当前主光”的那一盏。</p>
+    <p>glTF 节点 <code>translation / rotation / scale / weights</code> 动画可用 <code>renderer.addAnimatedModel()</code> 播放，<code>JOINTS_0 / WEIGHTS_0</code> 与 <code>JOINTS_1 / WEIGHTS_1</code> 的 8 权重蒙皮会跟随关节动画；morph target 支持 <code>POSITION / NORMAL</code> 增量、mesh / node weights 与 weights 动画；<code>KHR_animation_pointer</code> 的节点 TRS / weights 指针已支持，材质 / 贴图指针、Draco 和 FBX 暂不支持。动画 dock 可以新建 / 重命名 / 复制 / 删除剪辑，设置独立剪辑时长（可长于最后一个关键帧），在当前时间为选中节点插入或删除 TRS 关键帧，选中带动画 morph 的节点时还可插入 <code>weights</code> 关键帧，并把该节点通道切换为 <code>LINEAR / STEP / CUBICSPLINE</code>；CUBICSPLINE 自动生成零切线。「〽」按钮打开关键帧列表与曲线视图：列表按时间聚合多通道，可直接改时间或删除整组关键帧；曲线按位移 / 旋转 / 缩放轴采样，拖拽关键点可同时改时间和数值，旋转以欧拉角显示但写回四元数。动画 dock 的「层」按钮打开动画层 / 约束抽屉：动画层可指定剪辑、权重、速度与时间偏移，多个启用层按权重混合 TRS / weights；约束按列表顺序求值，支持朝向目标、复制旋转和以选中节点为末端的两骨 IK（自动取父级与祖父级组成骨链，目标节点位置作为牵引点），结果只作用于动画预览，不写回原始节点。动画层、约束与主光会随 .scene.json 保存并参与撤销；工程文件的完整字段和动画层 / 约束结构见<a href="./editor/scene-format.md">.scene.json 工程格式</a>。</p>
+    <p><strong>选中反馈：</strong>在场景树或视口选中节点后，视口会显示绿色世界包围盒、包围盒顶部的节点名称标签和对象中心的 X/Y/Z 三轴指示；视口点击按实际三角面求交，不会因为相邻墙板或模型包围盒的投影重叠而选中错误节点；左侧树行同步显示绿色状态点与“已选”。滚轮缩放、轨道旋转和动画播放时，标签与三轴覆盖层会跟随相机投影更新。工具按钮、页签与节点行使用手型光标；视口在选择 / 移动 / 旋转 / 缩放工具下分别使用 <code>grab</code> / <code>move</code> / <code>crosshair</code> / <code>nwse-resize</code>，禁用按钮使用 <code>not-allowed</code>。</p>
+
+    <p><strong>注意：</strong>动画与蒙皮是核心渲染器的运行时能力；模型编辑器会保留 glTF 的蒙皮与动画数据并随 GLB / ModelAsset 导出，并已提供动画播放、剪辑 / 关键帧编辑、时间轴、关键帧列表 / 曲线拖拽编辑与关节/骨链可视化。编辑器的“骨骼”页签会列出蒙皮关节层级；选中关节后可在“对象”页编辑 TRS，骨链会随动画姿态更新；带 morph target 的节点可在对象页拖动权重滑杆，静态视口会按当前权重混合 POSITION / NORMAL，并按 JOINTS / WEIGHTS 做 CPU 蒙皮预览。</p>
+    <p>OBJ 请把 OBJ、MTL 和贴图一起选中；STL 自动识别二进制与 ASCII；PLY 支持 ASCII 与两种字节序的二进制，并显示顶点颜色。编辑器导出仍以 GLB 和 <code>ModelAsset</code> JSON 为主，保存工程是 <code>.scene.json</code>。</p>
+
+    <h2 id="package">怎么避免把 loader 打进主包</h2>
+    <p><strong>典型现象：</strong>不加载模型的页面也出现很大的 bundle，或者业务里重复引入了解析器。</p>
+    <p>核心包保持零解析器依赖，模型解析全部放在独立子路径：<code>@vislite/renderer3d/gltf</code>、<code>@vislite/renderer3d/obj</code>、<code>@vislite/renderer3d/stl</code>、<code>@vislite/renderer3d/ply</code>。业务按需引入，不加载模型的页面不会把解析器带进首屏；<code>renderer.addModel(asset)</code> 只消费解析后的 ModelAsset。</p>
+
+    <h2 id="format-loaders">OBJ / STL / PLY 运行时加载</h2>
+    <p><strong>典型现象：</strong>模型文件能选到，但没有材质、没有顶点色，或浏览器多文件选择后找不到贴图。</p>
+    <p>三个适配器都返回 ModelAsset，可以继续交给 <code>renderer.addModel(asset)</code>：<code>obj.load()</code> 会读取同目录 <code>mtllib</code> 声明的 MTL 与 <code>map_Kd</code> 贴图；<code>stl.load()</code> 自动识别二进制与 ASCII；<code>ply.load()</code> 支持 ASCII、binary little-endian、binary big-endian，并保留顶点颜色。</p>
+    <p>浏览器多文件选择时，把 OBJ 与 MTL、贴图一起放进 <code>{ files }</code>；跨域目录需要 CORS。STL 没有材质和 UV，OBJ 没有 PBR 金属粗糙度，PLY 的语义取决于导出器；这些差异不会伪造，缺失的信息会留在 <code>metadata.warnings</code> 或维持默认材质。</p>
+
+    <h2 id="editor">模型编辑器打不开或不能安装</h2>
+    <p><strong>典型现象：</strong>双击 HTML 空白、PWA 安装按钮不出现，或刷新后离线资源缺失。</p>
+    <p>编辑器需要 HTTP 环境，不能直接双击本地 HTML。PWA 安装还要求 HTTPS 或 localhost，并且浏览器支持 Service Worker。离线缓存的范围是编辑器 UI 与示例资源，用户导入的模型不会自动写入缓存。</p>
+    <p><strong>能力边界：</strong>编辑器负责场景与材质编辑、数据保留和动画预览；播放与蒙皮变形复用核心渲染器的动画控制器。</p>
+    <table>
+        <thead><tr><th>能力</th><th>模型编辑器</th><th>运行时 <code>addAnimatedModel()</code></th></tr></thead>
+        <tbody>
+            <tr><td>新建空场景与基础图元</td><td>相机 / 灯光 / 地面，立方体 / 平面 / 球体 / 圆柱体</td><td>不负责编辑</td></tr>
+            <tr><td>相机 / 灯光编辑</td><td>相机投影 / FOV / 裁切 / 正交尺寸 / 机位查看；主光颜色 / 强度 / 环境光 / 设为主光</td><td>消费 <code>setLight()</code></td></tr>
+            <tr><td>节点 TRS 编辑与工程保存</td><td>数字输入、视口手柄、吸附、撤销 / 重做、<code>.scene.json</code></td><td>不负责编辑</td></tr>
+            <tr><td>对象管理</td><td>单选 / 多选、重命名、复制、删除、树内拖拽重挂父级、显隐与锁定；复制共享几何 buffer</td><td>不负责编辑</td></tr>
+            <tr><td>材质与本地贴图</td><td>Base color / Emissive / Alpha / 金属度 / 粗糙度 / 法线强度 / 遮蔽强度 / Alpha 模式；五槽贴图、材质库指派；视口实时预览 Base color，并近似折算金属度 / 粗糙度 / Emissive；本地 PNG / JPEG / WebP / GIF</td><td>消费材质与贴图</td></tr>
+            <tr><td>glTF 动画 / 蒙皮数据导入导出</td><td>保留可识别通道与关节；删除节点时同步清理悬空 skin、IBM 行和动画通道</td><td>解析并播放</td></tr>
+            <tr><td>动画播放与时间轴</td><td>播放 / 暂停 / 拖动；新建 / 重命名 / 复制 / 删除剪辑，独立时长，插入 / 删除 TRS 与 morph weights 关键帧，切换 LINEAR / STEP / CUBICSPLINE；关键帧列表改时间 / 删除整组，曲线视图按轴拖拽时间与数值；动画层按权重 / 速度 / 偏移混合多个剪辑，约束支持朝向 / 复制旋转 / 两骨 IK</td><td>通过 <code>seek()</code> / <code>update(dt)</code> 控制；核心不提供层与约束</td></tr>
+            <tr><td>骨骼可视化</td><td>支持关节 / 骨链覆盖</td><td>不提供内置覆盖，可自行绘制</td></tr>
+            <tr><td>CPU 蒙皮变形</td><td>动画预览时跟随关节</td><td>8 权重，跟随关节动画</td></tr>
+            <tr><td>morph target</td><td>支持 POSITION / NORMAL 与 weights</td><td>支持 POSITION / NORMAL 与 weights</td></tr>
+            <tr><td>GLB / ModelAsset JSON 导出</td><td>过滤相机 / 灯光 / 地面辅助对象；无模型对象时不导出</td><td>不负责导出</td></tr>
+            <tr><td>KHR_animation_pointer</td><td>节点 TRS / weights 指针</td><td>节点 TRS / weights 指针</td></tr>
+            <tr><td>Draco、FBX</td><td>不处理</td><td>不加载</td></tr>
+        </tbody>
+    </table>
+
+    <h2 id="version">版本与兼容</h2>
+    <p><strong>典型现象：</strong>升级后模型坐标、单位或材质表现和旧版本不同。</p>
+    <p>模型格式以 <code>assetVersion</code> 为准；API 版本以包版本为准。升级前先看 CHANGELOG，涉及坐标、单位或材质语义的变化不会静默处理。</p>
+
+    <p>没有找到问题？带着浏览器、版本号、控制台报错和最小复现代码提 issue，比只贴一张截图更容易定位。</p>
+</article>

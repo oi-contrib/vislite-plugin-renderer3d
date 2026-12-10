@@ -1,0 +1,59 @@
+<article class="doc-article" data-doc="loaders">
+    <h1 id="loaders">模型加载器</h1>
+    <p class="lead">加载器只负责把文件翻译成 <code>ModelAsset</code>，不依赖 Renderer3D 实例，也不会把解析器打进核心包。解析完再交给<a href="./index.html?doc=models">模型与动画</a>中的 <code>addModel()</code> 或 <code>addAnimatedModel()</code>。</p>
+
+            <h2 id="gltf-loader">gltf.load：加载 glTF / GLB</h2>
+            <p>用于读取 glTF 2.0 / GLB 2.0，返回统一的 <code>ModelAsset</code>；支持外链 <code>.bin</code>、贴图、sparse accessor、节点动画、<code>CUBICSPLINE</code> 与 8 权重蒙皮。它可以在路由预加载或缓存层先解析，不需要先创建渲染器。</p>
+<p>加载器独立入口：<code>import { gltf, loadGLTF, loadGLTFFiles } from "@vislite/renderer3d/gltf"</code>。</p>
+            <h3 id="gltf-options">参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>source</code></td><td>string | ArrayBuffer | File | Blob | object</td><td>—</td><td>URL、二进制或浏览器文件；对象形式支持 <code>{ url, file, buffer, files, baseUrl }</code>。</td></tr>
+                        <tr><td><code>options.baseUrl</code></td><td>string</td><td>模型 URL 的目录</td><td>解析相对 <code>.bin</code> 与贴图的基准地址。</td></tr>
+                        <tr><td><code>options.files</code></td><td>File[]</td><td>—</td><td>多文件选择时按文件名匹配外部资源。</td></tr>
+                        <tr><td><code>options.textures</code></td><td>boolean</td><td>true</td><td>设为 <code>false</code> 时只解析几何与材质基色，不解码图片。</td></tr>
+                        <tr><td><code>options.onProgress</code></td><td>function</td><td>—</td><td>收到 <code>(stage, index, total)</code>，可用于加载进度提示。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p><code>gltf.loadFiles(files)</code> 是 <code>load(file, { files })</code> 的快捷方式，会优先找 <code>.glb</code>，其次 <code>.gltf</code>。只支持 glTF 2.0 / GLB 2.0；编辑器保存的 <code>.scene.json</code> 仍由编辑器自己回读。</p>
+
+            <h2 id="format-loaders">obj / stl / ply：静态格式适配器</h2>
+            <p>这三种格式各自独立打包，适合非 glTF 资产或轻量预览；它们都输出同一份 <code>ModelAsset</code>，但不提供骨骼动画、蒙皮或 Draco。参数结构沿用 glTF 加载器的 <code>source</code> 与 <code>options</code>。</p>
+<p>除了 glTF，另外三个静态模型入口各自独立打包，返回同样的 <code>ModelAsset</code>：</p>
+            <h3 id="adapter-options">参数与入口</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>入口</th><th>方法</th><th>支持</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>@vislite/renderer3d/obj</code></td><td><code>obj.load(source, options?)</code></td><td>OBJ + MTL</td><td>读取 <code>mtllib</code>、<code>usemtl</code>、<code>Kd</code>、<code>d</code> 与 <code>map_Kd</code>；四边面三角化。缺失的 MTL / 贴图进入 warnings。</td></tr>
+                        <tr><td><code>@vislite/renderer3d/stl</code></td><td><code>stl.load(source, options?)</code></td><td>二进制 / ASCII STL</td><td>输出一个三角面节点，保留文件里的面法线；没有材质和 UV。</td></tr>
+                        <tr><td><code>@vislite/renderer3d/ply</code></td><td><code>ply.load(source, options?)</code></td><td>ASCII / binary LE / BE</td><td>读取位置、法线、UV、顶点颜色与面；没有面时生成点图元。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>三个入口共用 glTF 的 <code>source</code> 与 <code>options</code> 结构：URL、<code>ArrayBuffer</code>、<code>File</code>、<code>Blob</code>，或 <code>{ url, file, buffer, files, baseUrl }</code>；<code>options.files</code> 用文件名匹配外部资源，<code>options.textures: false</code> 跳过贴图解码。</p>
+            <div class="code-card">
+                <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">loaders.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">import { Renderer3D } from "@vislite/renderer3d";
+import { obj } from "@vislite/renderer3d/obj";
+import { stl } from "@vislite/renderer3d/stl";
+import { ply } from "@vislite/renderer3d/ply";
+
+const renderer = new Renderer3D(stage);
+
+const chair = await obj.load("./models/chair.obj");
+renderer.addModel(chair);
+
+const bracket = await stl.load(file);   // 二进制 / ASCII 自动识别
+renderer.addModel(bracket, { textures: false });
+
+const cloud = await ply.load("./models/cloud.ply");
+renderer.addModel(cloud);</pre>
+            </div>
+            <p><code>obj.loadText(text)</code>、<code>stl.loadText(text)</code>、<code>ply.loadText(text)</code> 只用于内联示例或测试，不读取外部 MTL / 贴图。OBJ、STL、PLY 都只处理静态几何，不提供动画、蒙皮或 Draco。</p>
+        </article>

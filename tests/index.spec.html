@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>测试用例 | @vislite/renderer3d</title>
+    <style>
+        :root {
+            --bg: #0f1720;
+            --panel: #16212c;
+            --line: #24313d;
+            --text: #e2e8f0;
+            --muted: #93a4b5;
+            --brand: #4aa3ff;
+            --pass: #3ddc97;
+            --fail: #ff6b6b;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            padding: 48px 24px 72px;
+            background:
+                radial-gradient(900px 480px at 12% -8%, rgba(74, 163, 255, .18), transparent 62%),
+                radial-gradient(700px 420px at 96% 4%, rgba(61, 220, 151, .12), transparent 60%),
+                var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        main {
+            max-width: 720px;
+            margin: 0 auto;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border: 1px solid rgba(74, 163, 255, .35);
+            border-radius: 999px;
+            background: rgba(74, 163, 255, .1);
+            color: #a9d2ff;
+            font-size: 12px;
+            letter-spacing: .04em;
+        }
+
+        .badge::before {
+            content: "";
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--brand);
+            box-shadow: 0 0 10px var(--brand);
+        }
+
+        h1 {
+            margin: 18px 0 10px;
+            font-size: 30px;
+            line-height: 1.25;
+            letter-spacing: -.02em;
+        }
+
+        .subtitle {
+            margin: 0;
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        .summary {
+            display: inline-block;
+            margin-top: 26px;
+            padding: 10px 16px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--panel);
+            font-size: 14px;
+            color: var(--muted);
+        }
+
+        .summary-passed {
+            border-color: rgba(61, 220, 151, .4);
+            color: var(--pass);
+            background: rgba(61, 220, 151, .08);
+        }
+
+        .summary-failed {
+            border-color: rgba(255, 107, 107, .45);
+            color: var(--fail);
+            background: rgba(255, 107, 107, .08);
+        }
+
+        section {
+            margin-top: 32px;
+            padding: 20px 22px;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: rgba(22, 33, 44, .82);
+        }
+
+        h2 {
+            margin: 0 0 12px;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+
+        ul {
+            margin: 0;
+            padding-left: 18px;
+            color: var(--muted);
+            font-size: 13.5px;
+            line-height: 1.9;
+        }
+
+        code {
+            padding: 2px 6px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, .06);
+            color: #cfe3ff;
+            font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
+            font-size: 12.5px;
+        }
+
+        .note {
+            margin-top: 14px;
+            font-size: 12.5px;
+            color: #7d8ea1;
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <span class="badge">@oipage/testjs</span>
+
+        <h1>renderer3d 浏览器用例</h1>
+        <p class="subtitle">
+            打开本页即自动执行 <code>tests/*.spec.ts</code> 的全部用例，
+            每条结果实时写入右上角的测试面板（可拖拽、可收起）。
+        </p>
+
+        <div id="summary" class="summary">运行中…</div>
+
+        <section>
+            <h2>怎么用</h2>
+            <ul>
+                <li>先执行 <code>npm test</code>，把用例打包成 <code>tests/dist/tests.js</code></li>
+                <li>然后直接双击 <code>tests/index.spec.html</code>，无需启动本地服务</li>
+                <li>改动用例时开 <code>npm run test:watch</code>，刷新页面即可看到新结果</li>
+                <li>定位失败用例：右上角面板显示用例名与错误信息，控制台有完整堆栈</li>
+            </ul>
+            <p class="note">
+                WebGL 相关用例使用 mock 的 canvas / WebGL 上下文，不依赖真实显卡；
+                浏览器需支持 ES2019 语法。
+            </p>
+        </section>
+    </main>
+
+    <script src="./dist/tests.js"
+        onerror="document.getElementById('summary').textContent = '未找到 tests/dist/tests.js，请先在项目根目录运行 npm test';"></script>
+
+</body>
+
+</html>

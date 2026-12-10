@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../../assets/favicon.svg?v=20261127icon2" type="image/svg+xml">
+    <title>Renderer3D demo</title>
+    <style>
+        html, body { margin: 0; height: 100%; background: #080b12; }
+        body { overflow: hidden; }
+        #renderer3d-stage {
+            position: relative;
+            width: 100%;
+            height: 420px;
+            overflow: hidden;
+            touch-action: none;
+            background: radial-gradient(circle at 50% 35%, #1b2740 0%, #0d1320 55%, #080b12 100%);
+            outline: 1px solid rgba(255, 255, 255, .12);
+            border-radius: 14px;
+        }
+        #renderer3d-hover {
+            position: absolute;
+            left: 0;
+            top: 0;
+            z-index: 30;
+            display: none;
+            min-width: 168px;
+            max-width: 260px;
+            padding: 11px 13px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(226, 232, 240, .9);
+            background: rgba(255, 255, 255, .97);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .38);
+            color: #334155;
+            font: 12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            pointer-events: none;
+        }
+        #renderer3d-hover .hover-head {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            margin-bottom: 6px;
+            color: #1e293b;
+            font-weight: 600;
+        }
+        #renderer3d-hover .hover-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #5c8df6;
+            flex: 0 0 auto;
+        }
+        #renderer3d-hover .hover-rows {
+            display: grid;
+            grid-template-columns: 18px 1fr;
+            gap: 2px 8px;
+            color: #64748b;
+        }
+        #renderer3d-hover .hover-rows b {
+            color: #475569;
+            font-weight: 500;
+        }
+        #renderer3d-tip {
+            margin-top: 10px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            background: #111827;
+            color: #cbd5e1;
+            font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        body.embed #renderer3d-stage {
+            height: 100vh;
+            border-radius: 0;
+            outline: 0;
+        }
+        body.embed #renderer3d-tip {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+<div id="renderer3d-stage">
+    <div id="renderer3d-hover" role="tooltip" aria-hidden="true"></div>
+</div>
+<div id="renderer3d-tip">正在初始化…</div>
+<script src="../../assets/renderer3d-examples.js"></script>
+<!-- 本地打开（file:// / localhost / 127.0.0.1）读取仓库产物；线上地址走 jsDelivr CDN -->
+<script>
+function startRenderer3DDemo() {
+    var Examples = window.Renderer3DExamples;
+    var Renderer3D = window.VISLiteRenderer3D.Renderer3D;
+
+    var params = new URLSearchParams(window.location.search);
+    var exampleId = params.get('example') || 'bars';
+    var embed = params.get('embed') === '1';
+    var example = Examples.get(exampleId);
+
+    if (embed) document.body.classList.add('embed');
+    document.title = example.title + ' · Renderer3D';
+
+    var stage = document.getElementById('renderer3d-stage');
+    var tip = document.getElementById('renderer3d-tip');
+    var hover = document.getElementById('renderer3d-hover');
+
+    var width = stage.clientWidth || 640;
+    var height = embed ? (stage.clientHeight || 420) : 420;
+
+
+    function fitDistance(viewportWidth, viewportHeight) {
+        // 窄屏水平视场更小，需要把相机拉远，避免柱体在旋转时被裁掉
+        return Math.max(5.2, 4.8 * 1.25 / (viewportWidth / viewportHeight));
+    }
+
+    var camera = example.camera || {};
+    var cameraDistance = fitDistance(width, height) * (camera.distanceMultiplier || 1);
+
+    var renderer;
+    try {
+        renderer = new Renderer3D(stage, {
+            width: width,
+            height: height,
+            dpr: window.devicePixelRatio || 1,
+            camera: {
+                center: camera.center || [0, 0.4, 0],
+                alpha: camera.alpha == null ? 30 : camera.alpha,
+                beta: camera.beta == null ? 45 : camera.beta,
+                distance: cameraDistance,
+                projection: camera.projection || 'perspective',
+                orthoSize: camera.orthoSize == null ? 2.5 : camera.orthoSize
+            },
+            light: {
+                ambient: 0.55,
+                intensity: 0.65
+            }
+        });
+    } catch (error) {
+        if (tip) tip.textContent = 'WebGL 不可用：' + error.message;
+        return;
+    }
+
+    var lastFitDistance = cameraDistance;
+
+    function modeName() {
+        return 'WebGL';
+    }
+
+    function idleTip() {
+        if (!tip) return;
+        tip.textContent = example.title + '；拖拽旋转 · 滚轮缩放 · 悬停查看数据';
+    }
+
+    function formatNumber(value) {
+        if (!isFinite(value)) return '—';
+        if (Math.abs(value) < 0.0005) return '0';
+        var text = Math.abs(value) >= 100 ? value.toFixed(1) : value.toFixed(3);
+        return text.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+    }
+
+    function hitPoint(hit) {
+        if (hit.point) return hit.point;
+
+        var primitive = hit.primitive || {};
+        if (primitive.kind === 'point') return [primitive.x, primitive.y, primitive.z];
+        if (primitive.kind === 'box') {
+            return [primitive.x, primitive.y + primitive.height, primitive.z];
+        }
+        if (primitive.kind === 'mesh' && primitive.bounds) {
+            return [
+                (primitive.bounds.min[0] + primitive.bounds.max[0]) / 2,
+                (primitive.bounds.min[1] + primitive.bounds.max[1]) / 2,
+                (primitive.bounds.min[2] + primitive.bounds.max[2]) / 2
+            ];
+        }
+        return null;
+    }
+
+    function hitColor(hit) {
+        var primitive = hit.primitive || {};
+        if (primitive.colors && primitive.colors.length) return primitive.colors[0];
+        return primitive.color || '#5c8df6';
+    }
+
+    function hitTitle(hit) {
+        if (typeof hit.userData === 'string' && hit.userData) return hit.userData;
+        if (hit.userData && typeof hit.userData.name === 'string') return hit.userData.name;
+        return 'series' + (hit.seriesIndex == null ? 0 : hit.seriesIndex);
+    }
+
+    function showHover(hit, x, y) {
+        if (!hover || !hit) return hideHover();
+
+        var point = hitPoint(hit);
+        var title = document.createElement('div');
+        var dot = document.createElement('span');
+        var name = document.createElement('span');
+
+        title.className = 'hover-head';
+        dot.className = 'hover-dot';
+        dot.style.background = hitColor(hit);
+        name.textContent = hitTitle(hit);
+        title.appendChild(dot);
+        title.appendChild(name);
+
+        var rows = document.createElement('div');
+        rows.className = 'hover-rows';
+
+        if (point) {
+            var labels = ['x', 'y', 'z'];
+            for (var i = 0; i < 3; i++) {
+                var key = document.createElement('b');
+                var value = document.createElement('span');
+                key.textContent = labels[i];
+                value.textContent = formatNumber(point[i]);
+                rows.appendChild(key);
+                rows.appendChild(value);
+            }
+        } else {
+            var kind = document.createElement('span');
+            kind.textContent = (hit.kind || '图元') + ' · dataIndex=' + (hit.dataIndex == null ? '-' : hit.dataIndex);
+            rows.appendChild(kind);
+        }
+
+        hover.textContent = '';
+        hover.appendChild(title);
+        hover.appendChild(rows);
+        hover.style.display = 'block';
+        hover.style.visibility = 'hidden';
+        hover.setAttribute('aria-hidden', 'false');
+
+        var width = hover.offsetWidth;
+        var height = hover.offsetHeight;
+        var left = x + 14;
+        var top = y + 14;
+
+        if (left + width > stage.clientWidth - 8) left = x - width - 14;
+        if (top + height > stage.clientHeight - 8) top = y - height - 14;
+        if (left < 8) left = 8;
+        if (top < 8) top = 8;
+
+        hover.style.left = left + 'px';
+        hover.style.top = top + 'px';
+        hover.style.visibility = 'visible';
+    }
+
+    function hideHover() {
+        if (!hover) return;
+        hover.style.display = 'none';
+        hover.setAttribute('aria-hidden', 'true');
+    }
+
+    var hoverHighlight = null;
+
+    function brightenColor(value) {
+        if (typeof value !== 'string') return value;
+        var text = value.trim();
+        var hex = text.match(/^#([0-9a-f]{3,8})$/i);
+        if (hex) {
+            var body = hex[1];
+            if (body.length === 3 || body.length === 4) {
+                body = body.split('').map(function (c) { return c + c; }).join('');
+            }
+            if (body.length !== 6 && body.length !== 8) return text;
+            var r = parseInt(body.slice(0, 2), 16);
+            var g = parseInt(body.slice(2, 4), 16);
+            var b = parseInt(body.slice(4, 6), 16);
+            var a = body.length === 8 ? parseInt(body.slice(6, 8), 16) / 255 : 1;
+            return 'rgba(' + Math.round(r + (255 - r) * .46) + ',' +
+                Math.round(g + (255 - g) * .46) + ',' +
+                Math.round(b + (255 - b) * .46) + ',' + a + ')';
+        }
+
+        var rgba = text.match(/^rgba?\(([^)]+)\)$/i);
+        if (!rgba) return text;
+        var parts = rgba[1].split(',').map(function (part) { return part.trim(); });
+        if (parts.length < 3) return text;
+        var nr = Math.round(Number(parts[0]) + (255 - Number(parts[0])) * .46);
+        var ng = Math.round(Number(parts[1]) + (255 - Number(parts[1])) * .46);
+        var nb = Math.round(Number(parts[2]) + (255 - Number(parts[2])) * .46);
+        var na = parts.length > 3 ? parts[3] : '1';
+        return 'rgba(' + nr + ',' + ng + ',' + nb + ',' + na + ')';
+    }
+
+    function clearHighlight(redraw) {
+        if (hoverHighlight) {
+            var target = hoverHighlight.target;
+            target.opacity = hoverHighlight.opacity;
+            target.color = hoverHighlight.color;
+            if (hoverHighlight.colors !== undefined) target.colors = hoverHighlight.colors;
+            if (hoverHighlight.size !== undefined) target.size = hoverHighlight.size;
+            hoverHighlight = null;
+        }
+        if (redraw !== false) draw();
+    }
+
+    function highlightHit(hit) {
+        var target = hit && hit.primitive;
+        if (!target) return;
+        if (target.userData && target.userData.__axes) return;
+        if (hoverHighlight && hoverHighlight.target === target) return;
+        clearHighlight(false);
+
+        // 只给命中的图元换选中色；未命中的图元保持原色和透明度。
+        hoverHighlight = {
+            target: target,
+            opacity: target.opacity,
+            color: target.color,
+            colors: target.colors,
+            size: target.size
+        };
+        if (target.colors && target.colors.length) {
+            target.colors = target.colors.map(brightenColor);
+        }
+        if (target.color) target.color = brightenColor(target.color);
+        if (target.kind === 'point') target.size = (target.size || 8) + 3;
+        target.opacity = 1;
+        draw();
+    }
+
+    var hoverFrame = 0;
+    var hovering = false;
+    var hoverX = 0;
+    var hoverY = 0;
+    var lastPointerX = 0;
+    var lastPointerY = 0;
+
+    function scheduleHover(x, y) {
+        hoverX = x;
+        hoverY = y;
+
+        if (hoverFrame) return;
+        hoverFrame = window.requestAnimationFrame(function () {
+            hoverFrame = 0;
+            if (dragging || !hovering) return;
+
+            var hit = renderer.hitTest(hoverX, hoverY);
+            if (hit) {
+                highlightHit(hit);
+                showHover(hit, hoverX, hoverY);
+                stage.style.cursor = 'pointer';
+            } else {
+                hideHover();
+                clearHighlight();
+                stage.style.cursor = 'auto';
+            }
+        });
+    }
+
+    function draw() {
+        renderer.render();
+    }
+
+    function buildScene(code) {
+        var source = code == null ? example.code : code;
+
+        hoverHighlight = null;
+        renderer.begin();
+        try {
+            Examples.build(renderer, exampleId, source);
+            draw();
+            idleTip();
+            return { ok: true, mode: modeName() };
+        } catch (error) {
+            draw();
+            if (tip) tip.textContent = '代码运行失败：' + error.message;
+            return { ok: false, error: error.message, mode: modeName() };
+        }
+    }
+
+    buildScene(example.code);
+
+    window.renderer3dDemo = {
+        example: exampleId,
+        renderer: renderer,
+        run: buildScene,
+        mode: function () { return modeName(); }
+    };
+
+    // playground 在 file:// 下不能直接读 iframe，统一用 postMessage 回传结果
+    window.addEventListener('message', function (event) {
+        var data = event.data || {};
+        var source = event.source || window.parent;
+
+        if (data.type === 'renderer3d:probe') {
+            if (source && source.postMessage) {
+                source.postMessage({ type: 'renderer3d:probe-result', mode: modeName() }, '*');
+            }
+            return;
+        }
+
+        if (data.type === 'renderer3d:run') {
+            var result = buildScene(data.code);
+            if (source && source.postMessage) {
+                source.postMessage({
+                    type: 'renderer3d:run-result',
+                    ok: result.ok,
+                    error: result.error || '',
+                    mode: result.mode
+                }, '*');
+            }
+        }
+    });
+
+    var dragging = false;
+    var moved = false;
+    var lastX = 0;
+    var lastY = 0;
+
+    stage.style.cursor = 'auto';
+
+    stage.addEventListener('pointerdown', function (event) {
+        dragging = true;
+        moved = false;
+        hovering = false;
+        hideHover();
+        clearHighlight();
+        lastX = event.clientX;
+        lastY = event.clientY;
+        stage.style.cursor = 'grabbing';
+        if (stage.setPointerCapture) stage.setPointerCapture(event.pointerId);
+    });
+
+    stage.addEventListener('pointermove', function (event) {
+        if (dragging || event.pointerType === 'touch') return;
+
+        var rect = stage.getBoundingClientRect();
+        lastPointerX = event.clientX - rect.left;
+        lastPointerY = event.clientY - rect.top;
+        hovering = true;
+        scheduleHover(lastPointerX, lastPointerY);
+    });
+
+    stage.addEventListener('pointerleave', function () {
+        hovering = false;
+        hideHover();
+        clearHighlight();
+        if (!dragging) stage.style.cursor = 'auto';
+    });
+
+    window.addEventListener('pointermove', function (event) {
+        if (!dragging) return;
+
+        var dx = event.clientX - lastX;
+        var dy = event.clientY - lastY;
+
+        lastX = event.clientX;
+        lastY = event.clientY;
+
+        if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+
+        // 物体跟手：相机向拖拽的反方向绕行
+        renderer.camera.beta -= dx * 0.4;
+        renderer.camera.alpha = Math.max(-80, Math.min(80, renderer.camera.alpha + dy * 0.25));
+
+        draw();
+    });
+
+    window.addEventListener('pointerup', function () {
+        dragging = false;
+        stage.style.cursor = 'auto';
+    });
+
+    stage.addEventListener('wheel', function (event) {
+        event.preventDefault();
+
+        renderer.camera.distance = Math.max(2.8, Math.min(7.5, renderer.camera.distance + event.deltaY * 0.002));
+        draw();
+        if (hovering) scheduleHover(lastPointerX, lastPointerY);
+    }, { passive: false });
+
+    window.addEventListener('resize', function () {
+        var nextWidth = stage.clientWidth || width;
+        var nextHeight = embed ? (stage.clientHeight || 420) : 420;
+        var nextFit = fitDistance(nextWidth, nextHeight) * (camera.distanceMultiplier || 1);
+
+        renderer.resize(nextWidth, nextHeight);
+        hideHover();
+        clearHighlight();
+
+        // 仅在用户没有手动缩放时跟随视口更新距离
+        if (Math.abs(renderer.camera.distance - lastFitDistance) < 0.001) {
+            renderer.camera.distance = nextFit;
+        }
+        lastFitDistance = nextFit;
+
+        draw();
+    });
+
+    if (!embed) {
+        function autoRotate() {
+            if (!dragging && !hovering) {
+                renderer.camera.beta = (renderer.camera.beta + 0.25) % 360;
+                draw();
+            }
+
+            window.requestAnimationFrame(autoRotate);
+        }
+
+        window.requestAnimationFrame(autoRotate);
+    }
+}
+</script>
+<script>
+    (function () {
+        var isLocal = location.protocol === 'file:' ||
+            location.hostname === 'localhost' ||
+            location.hostname === '127.0.0.1';
+
+        var cdnVislite = 'https://cdn.jsdelivr.net/npm/vislite@2.0.0/lib/index.umd.min.js';
+
+        // 优先读取仓库依赖与本包产物
+        var sources = isLocal ? {
+            vislite: [
+                '../../../node_modules/vislite/lib/index.umd.min.js',
+                cdnVislite
+            ],
+            renderer3d: [
+                '../../../dist/renderer3d.min.js'
+            ]
+        } : {
+            vislite: [cdnVislite],
+            renderer3d: ['../../../dist/renderer3d.min.js']
+        };
+
+        var tip = document.getElementById('renderer3d-tip');
+
+        function fail(src) {
+            tip.textContent = '示例资源加载失败：' + src;
+        }
+
+        function loadFirst(urls, index, next) {
+            if (index >= urls.length) {
+                fail(urls[urls.length - 1]);
+                return;
+            }
+
+            var script = document.createElement('script');
+            script.src = urls[index];
+            script.onload = next;
+            script.onerror = function () {
+                script.remove();
+                loadFirst(urls, index + 1, next);
+            };
+            document.head.appendChild(script);
+        }
+
+        loadFirst(sources.vislite, 0, function () {
+            loadFirst(sources.renderer3d, 0, function () {
+                window.startRenderer3DDemo();
+            });
+        });
+    }());
+</script>
+
+</body>
+</html>

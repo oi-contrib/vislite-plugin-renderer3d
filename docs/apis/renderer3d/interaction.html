@@ -1,0 +1,82 @@
+<article class="doc-article" data-doc="interaction">
+<h1 id="interaction">交互</h1>
+<p class="lead">投影把世界坐标映射到屏幕坐标，拾取再反向判断指针命中了哪个图元。两者共用当前相机的 MVP 与渲染后缓存的 CPU 投影。</p>
+
+<section>
+            <h2 id="project">投影</h2>
+            <p><code>project()</code> 使用当前相机矩阵，返回屏幕坐标与 NDC 深度。相机可通过 <code>projection</code> 在透视与正交之间切换，投影函数不需要改调用方式。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">project.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">const p = renderer.project(0, 0.5, 0);
+
+// [screenX, screenY, ndcDepth]
+console.log(p[0], p[1], p[2]);</pre>
+            </div>
+
+            <p>NDC z 越小越近，拾取时用它比较“最近图元”。容器坐标以左上角为原点，<code>stage.getBoundingClientRect()</code> 之后把指针坐标换算为容器内坐标即可。</p>
+        </section>
+
+<section>
+            <h2 id="hit-test">拾取</h2>
+            <p><code>hitTest(x, y)</code> 使用渲染后缓存的 CPU 投影做预筛，再对命中的柱体与三角网格逐三角形求交：投影后的三条边围成屏幕三角形，点击落在三角形内时按屏幕重心插值 NDC 深度，最后返回深度最小的图元。散点取屏幕圆心与半径做圆形命中。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">hit-test.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">stage.addEventListener("pointerup", (event) => {
+    const rect = stage.getBoundingClientRect();
+
+    const hit = renderer.hitTest(
+        event.clientX - rect.left,
+        event.clientY - rect.top
+    );
+
+    if (hit?.kind === "box") {
+        console.log("柱体", hit.seriesIndex, hit.dataIndex);
+    } else if (hit?.kind === "point") {
+        console.log("散点", hit.seriesIndex, hit.dataIndex);
+    } else if (hit?.kind === "mesh") {
+        console.log("网格", hit.seriesIndex, hit.dataIndex);
+    } else {
+        console.log("未命中");
+    }
+});</pre>
+            </div>
+
+            <p>命中结果结构：</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">hit-result.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">{
+    seriesIndex,             // 业务系列索引
+    dataIndex,               // 业务数据索引
+    seriesType,              // "bar3D" | "scatter3D" | "mesh3D"
+    kind,                    // "box" | "point" | "mesh"
+    userData,                // 添加图元时的 userData
+    primitive                // 场景内部图元
+}</pre>
+            </div>
+
+            <p>柱体和 mesh 都按实际三角面判断，包围盒只用来快速排除屏幕外的图元，因此不会因为相邻墙板或大包围盒的凸包空隙选中错误对象；散点按屏幕圆判断，命中半径为 <code>size / 2 + 2</code> 逻辑像素，与 DPR 无关。滚轮缩放只改变屏幕位置与间距，不会改变散点的命中半径。</p>
+
+            <div class="callout">
+                <div class="callout-title">拾取范围</div>
+                <p>当前 CPU 拾取包含柱体、折线、散点和三角网格；<code>addSurface()</code> 生成的曲面在内部就是三角网格，同样参与拾取。折线按线段到指针的屏幕距离命中，返回 <code>segmentIndex</code>；散点按屏幕圆形命中，不参与三角面求交。拾取在指针抬起时执行，遍历的是当前场景图元，因此动画或 morph 后的顶点也按最新位置判断。</p>
+            </div>
+        </section>
+</article>

@@ -1,0 +1,223 @@
+<article class="doc-article" data-doc="editing">
+    <h1 id="editing">更新、删除与场景管理</h1>
+    <p class="lead">场景不是一张画完就丢的图。Renderer3D 每次 <code>render()</code> 都会从 <code>renderer.scene.primitives</code> 重新拼顶点，因此可以保留图元句柄，原地改位置、尺寸、颜色或贴图，也可以只删掉其中一个图元；整批数据换掉时再走 <code>begin()</code> 重建。下面先讲推荐用法，再讲低层数组和边界。</p>
+
+    <section>
+        <h2 id="strategy">三种更新方式，先选对场景</h2>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>方式</th><th>适合</th><th>保留什么</th><th>注意</th></tr></thead>
+                <tbody>
+                    <tr><td><code>update(primitive, patch)</code></td><td>单条数据变化、悬浮/选中、动画、换贴图</td><td>相机、其他图元、坐标轴</td><td>改完必须 <code>render()</code>；会清空拾取缓存。</td></tr>
+                    <tr><td><code>remove(primitive | index)</code></td><td>删掉一个柱体、散点、折线或网格</td><td>相机、其他图元</td><td>不要单独删坐标轴的内部折线；坐标轴整体重建。</td></tr>
+                    <tr><td><code>begin()</code> + 重新 <code>add</code></td><td>整批数据切换、布局大改、重新初始化</td><td>相机、渲染器实例</td><td>清空所有图元、坐标轴 DOM 标签和拾取缓存。</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p><code>begin()</code> 是“新的一帧/新场景”的入口，不是每帧动画的入口。逐帧改一条柱子的高度时，不要在 <code>requestAnimationFrame</code> 里反复 <code>begin + addBox</code>，那会反复重建全部顶点和坐标轴；用 <code>update()</code> 只改一个字段更省，也不会打断相机交互。</p>
+    </section>
+
+    <section>
+        <h2 id="handle">拿到图元句柄</h2>
+        <p><code>addBox / addPoint / addLine / addMesh / addSurface</code> 为了支持链式调用，返回的是 <code>renderer</code> 本身，不是图元。要编辑时，在每次 <code>add</code> 之后读 <code>renderer.lastPrimitive</code> 保存下来；也可以按数组下标用 <code>getPrimitive(index)</code> 取。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">handles.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">renderer.begin();
+
+renderer.addBox({
+    x: 0, y: 0, z: 0,
+    width: 1, height: 2, depth: 1,
+    color: "#4a90d9"
+});
+const bar = renderer.lastPrimitive;
+
+renderer.addPoint({ x: 2, y: 0, z: 0, color: "#ffffff", size: 10 });
+const point = renderer.lastPrimitive;
+
+// 也可以按下标取；下标就是 scene.primitives 里的位置
+const first = renderer.getPrimitive(0);
+
+renderer.render();</pre>
+        </div>
+        <p><code>lastPrimitive</code> 只表示“最近一次 add 产生的图元”。<code>addModel</code> 会一次加入很多节点图元，<code>lastPrimitive</code> 只是其中最后一个；要整体管理一个模型，先记下开始下标再切片：</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">model-range.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">const start = renderer.scene.primitives.length;
+renderer.addModel(asset);
+
+const modelPrimitives = renderer.scene.primitives.slice(start);
+// 删除整个模型：从后往前删，避免下标位移
+modelPrimitives.slice().reverse().forEach((primitive) => renderer.remove(primitive));
+renderer.render();</pre>
+        </div>
+    </section>
+
+    <section>
+        <h2 id="update">update：原地修改图元</h2>
+        <p><code>renderer.update(primitive, patch)</code> 把 <code>patch</code> 合并到图元上，并清空拾取缓存；它不会自动重绘，也不会改变图元类型。<code>kind</code> 是渲染器区分柱体、散点、折线、网格的依据，不能改；要换类型就 <code>remove</code> 后重新 <code>add</code>。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">update-bar.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">renderer.update(bar, {
+    height: 3.2,
+    color: "#f59e0b",
+    opacity: 0.85
+});
+renderer.render();</pre>
+        </div>
+
+        <p>不同图元能改的字段如下；未列出的字段属于内部实现，不建议直接写。</p>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>图元</th><th>常用可改字段</th><th>说明</th></tr></thead>
+                <tbody>
+                    <tr><td><code>box</code></td><td><code>x / y / z</code>、<code>width / height / depth</code>、<code>color</code>、<code>opacity</code>、<code>texture</code></td><td><code>height &lt;= 0</code> 时不再绘制；盒体五个可见面共用一张贴图。</td></tr>
+                    <tr><td><code>point</code></td><td><code>x / y / z</code>、<code>size</code>、<code>color</code>、<code>opacity</code></td><td><code>size</code> 是屏幕像素直径，不随透视缩放。</td></tr>
+                    <tr><td><code>line</code></td><td><code>points</code>、<code>colors</code>、<code>color</code>、<code>opacity</code></td><td><strong><code>colors</code> 优先于 <code>color</code></strong>；只改 <code>color</code> 不会改变已有逐顶点颜色。</td></tr>
+                    <tr><td><code>mesh</code></td><td><code>vertices</code>、<code>colors</code>、<code>normals</code>、<code>uvs</code>、<code>texture</code>、<code>wireframe</code>、<code>opacity</code></td><td>改 <code>vertices</code> 后要同步改 <code>uvs</code>；带贴图时 <code>uvs</code> 不能为空。</td></tr>
+                    <tr><td>所有图元</td><td><code>seriesIndex</code>、<code>dataIndex</code>、<code>userData</code></td><td>拾取时原样返回；<code>userData</code> 可放业务主键。</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <p><code>opacity</code> 会被夹到 0～1；颜色仍按字符串解析，支持十六进制、<code>rgb()/rgba()</code> 和少量颜色名。改完字段后，<code>render()</code> 会重新构建交错顶点缓冲；如果改的是贴图，还会在上传阶段使用新的图片对象。</p>
+
+        <h3 id="update-animation">逐帧动画</h3>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">animate-bar.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">let start = performance.now();
+
+function tick(now) {
+    const t = (now - start) / 1000;
+    renderer.update(bar, {
+        height: 1.2 + Math.sin(t * 2) * 0.7,
+        color: t % 2 > 1 ? "#38bdf8" : "#818cf8"
+    });
+    renderer.render();
+    requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);</pre>
+        </div>
+        <p>如果动画同时要响应点击，先 <code>render()</code> 再 <code>hitTest()</code>：<code>update()</code> 会清掉旧的投影缓存，拾取要用新一帧的投影结果。</p>
+
+        <h3 id="update-texture">换贴图</h3>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">update-texture.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">const box = renderer.lastPrimitive;
+const nextTexture = await loadImage("./assets/crate-hover.png");
+
+renderer.update(box, { texture: nextTexture, color: "#ffffff" });
+renderer.render();</pre>
+        </div>
+        <p>去掉贴图时传 <code>texture: undefined</code>，同时把 <code>color</code> 改回想要的纯色；否则可能继续保留贴图时期的白色。完整加载、UV、跨域和 2 的幂规则见<a href="./index.html?doc=appearance#texture">相机、光照与贴图</a>。</p>
+    </section>
+
+    <section>
+        <h2 id="remove">remove：删除单个图元</h2>
+        <p><code>renderer.remove(primitive)</code> 接收图元引用，也接受数组下标；找不到时静默返回 <code>this</code>，所以可以安全地在循环里清理。删除后下一次 <code>render()</code> 不再写入该图元。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">remove.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">renderer.remove(bar);      // 按引用
+renderer.remove(0);        // 按下标
+renderer.render();</pre>
+        </div>
+        <p>按多个图元删除时，从后往前删最安全；从前往后删会让后面的下标整体前移。坐标轴由折线图元加一层 DOM 标签组成，<code>remove()</code> 只删图元，不会单独清掉刻度标签；要移除坐标轴，直接 <code>begin()</code> 后重画，或者把坐标轴图元成组管理。</p>
+
+        <div class="callout">
+            <div class="callout-title">删除与“隐藏”不是一回事</div>
+            <p>把 <code>opacity</code> 改成 0 是隐藏，图元仍参与顶点构建和拾取；<code>remove()</code> 才是从场景数据里移除。如果只是做淡出动画，用 <code>update({ opacity })</code>；如果不再需要该数据，用 <code>remove()</code>。</p>
+        </div>
+    </section>
+
+    <section>
+        <h2 id="clear">begin：整场景重建</h2>
+        <p><code>begin()</code> 清空 <code>scene.primitives</code>、拾取缓存和坐标轴标签，然后可以重新添加图元。它不会重置相机、光照或画布尺寸，所以切换数据时视角不会跳。典型用法是切换数据集、切换图表类型，或者在 <code>resize</code> 后重新生成依赖尺寸的几何。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">rebuild.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">function renderBars(data) {
+    renderer.begin();
+
+    data.forEach((item) => {
+        renderer.addBox({
+            x: item.x,
+            y: 0,
+            z: item.z,
+            width: 0.6,
+            height: item.value,
+            depth: 0.6,
+            color: item.color
+        });
+    });
+
+    renderer.addAxes({ x: axisX, y: axisY, z: axisZ });
+    renderer.render();
+}</pre>
+        </div>
+        <p>如果只是数据里某一根柱子变了，不要走这里；用 <code>update()</code> 保留其他图元和相机。只有整批结构变化时才重建，能明显减少 DOM 标签抖动和顶点重传。</p>
+    </section>
+
+    <section>
+        <h2 id="low-level">低层数组：scene.primitives</h2>
+        <p><code>renderer.scene.primitives</code> 是公开数组，<code>update()</code> 和 <code>remove()</code> 本质上也是操作它。需要批量筛选、按业务字段查找时可以直读；但直接 <code>splice</code> 不会清拾取缓存，改完记得 <code>render()</code>，否则 <code>hitTest()</code> 仍可能拿到旧投影。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">low-level.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">const selected = renderer.scene.primitives.filter((primitive) =>
+    primitive.userData && primitive.userData.id === "cabinet-001"
+);
+
+selected.forEach((primitive) => {
+    renderer.update(primitive, { color: "#22c55e" });
+});
+renderer.render();</pre>
+        </div>
+        <p>低层字段没有 setter 校验：比如把 <code>colors</code> 改成和 <code>points</code> 不等长，渲染器会静默按默认色处理。能用 <code>update()</code> 就优先用 <code>update()</code>；它至少会校验图元仍在场景里、<code>opacity</code> 范围和 mesh 贴图 UV。</p>
+    </section>
+
+    <section>
+        <h2 id="faq">常见问题</h2>
+        <p><strong>改完没变化？</strong> <code>update()</code> 不画图，后面必须跟 <code>render()</code>；如果改的是相机，同样要 <code>render()</code>。</p>
+        <p><strong><code>update()</code> 报“primitive is not in the current scene”？</strong> 句柄来自上一次 <code>begin()</code> 之前，已经被清空；重新 <code>add</code> 后取新句柄。</p>
+        <p><strong>删掉图元后还能拾取？</strong> 先确认调用了 <code>render()</code>；如果直接改了 <code>scene.primitives</code> 数组而没有 <code>render()</code>，投影缓存仍是旧的。</p>
+        <p><strong>想换图元类型？</strong> <code>kind</code> 不能通过 <code>update()</code> 改；<code>remove()</code> 后重新 <code>addBox / addPoint / addLine / addMesh</code>。</p>
+        <p><strong>想一次删掉所有？</strong> 用 <code>begin()</code>，它同时清坐标轴标签；只清图元不重建坐标轴不在公开 API 的保证范围内。</p>
+    </section>
+</article>

@@ -1,0 +1,228 @@
+<article class="doc-article" data-doc="data-format">
+    <h1 id="model-asset">ModelAsset 统一模型格式</h1>
+    <p class="lead">浏览器适配器、渲染器、编辑器和后续服务端转换器之间的共同契约。任何来源的模型，最终都翻译成这一份结构；渲染器只认识它，不再关心原始文件是 glTF、OBJ 还是 FBX。</p>
+
+    <div class="callout">
+        <div class="callout-title">按目标阅读</div>
+        <p><strong>只把模型交给渲染器：</strong>先读“顶层结构”，再看 Node 与 Mesh；坐标、单位、<code>assetVersion</code> 是必须记住的三个约定。</p>
+        <p><strong>写一个新的格式适配器：</strong>读“适配器协议”和“当前浏览器适配器”，只需输出 ModelAsset，不要实现相机、光照或 UI。</p>
+        <p><strong>做服务端转换：</strong>读“服务端转换契约”和“glTF 映射速查”，输出 GLB 与 metadata.json；FBX、IFC、STEP 不在浏览器端解析。</p>
+    </div>
+
+    <p>浏览器侧已经提供四个独立入口：<code>@vislite/renderer3d/gltf</code>、<code>@vislite/renderer3d/obj</code>、<code>@vislite/renderer3d/stl</code> 和 <code>@vislite/renderer3d/ply</code>，它们都返回同一份 <code>ModelAsset</code>。核心包只提供 <code>renderer.addModel(asset)</code> / <code>addAnimatedModel(asset)</code> 消费，不直接解析文件。</p>
+
+    <h2 id="why">为什么不是“直接支持所有格式”</h2>
+    <p>这一节说明分层的理由：不要让渲染器认识每一种文件格式，也不要把格式差异写进核心包。</p>
+    <p>OBJ 没有材质树，STL 只有三角面，glTF 有节点、PBR 材质、动画和蒙皮。让渲染器分别认识每一种格式，会把格式差异永久写进核心包。正确做法是中间加一层“翻译”：</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>层</th><th>职责</th><th>不应该做什么</th></tr></thead>
+            <tbody>
+                <tr><td>浏览器适配器</td><td>解析 glTF / GLB、OBJ、STL、PLY，输出 <code>ModelAsset</code></td><td>不负责相机、光照、拾取、UI。</td></tr>
+                <tr><td>ModelAsset</td><td>统一节点、网格、材质、贴图与业务字段</td><td>不绑定某个渲染器的内部 buffer 布局。</td></tr>
+                <tr><td>Renderer3D</td><td>消费 <code>ModelAsset</code>，上传顶点、索引和贴图</td><td>不解析原始模型文件。</td></tr>
+                <tr><td>服务端适配器</td><td>把 FBX / IFC / STEP 转成 GLB + <code>metadata.json</code></td><td>不直接生成渲染器私有格式。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>所以“支持一个格式”不是加一个 if，而是加一个适配器。适配器可以独立打包，核心包不增加格式解析负担。</p>
+
+    <h2 id="shape">顶层结构：先认识必填容器</h2>
+    <p>这一节给出 ModelAsset 的顶层字段：<code>nodes</code>、<code>meshes</code>、<code>materials</code>、<code>textures</code> 是必填容器，<code>animations</code> 和 <code>skins</code> 是可选的动画/蒙皮数据。</p>
+    <p><code>ModelAsset</code> 是运行时契约，不是必须落盘的专有文件。编辑器导出时可以把同一份结构序列化成 JSON；真正的几何交换仍然优先使用 GLB。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">ModelAsset.ts</span><span class="code-lang">TypeScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="typescript">interface ModelAsset {
+    assetVersion: "1.0";
+    nodes: ModelNode[];
+    meshes: ModelMesh[];
+    materials: ModelMaterial[];
+    textures: ModelTexture[];
+    animations?: ModelAnimation[];
+    skins?: ModelSkin[];
+    metadata: ModelMetadata;
+}
+
+interface ModelMetadata {
+    upAxis: "Y" | "Z";
+    unit: "meter" | "centimeter" | "millimeter";
+    bounds?: { min: [number, number, number]; max: [number, number, number] };
+    generator?: string;
+    sourceFormat?: string;
+}</pre>
+    </div>
+
+    <p><strong>统一约定：</strong>进入 <code>ModelAsset</code> 之前，坐标已经转换为 Y-up，单位已经换算到米。渲染器和编辑器不再处理“这个文件是 Z-up 还是厘米”的问题。</p>
+
+    <h2 id="node">Node：场景树</h2>
+    <p>这一节解释节点层级与稳定 ID。节点是编辑器里能选中、改名、移动的最小对象；分组节点可以没有 <code>mesh</code>，只负责组织层级。</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+            <tbody>
+                <tr><td><code>id</code></td><td>string</td><td>稳定 ID。编辑器选中、撤销重做、服务端回写都用它，不能依赖数组下标。</td></tr>
+                <tr><td><code>name</code></td><td>string?</td><td>显示名，例如 <code>cabinet-007</code>。可以是空字符串。</td></tr>
+                <tr><td><code>parent</code></td><td>string?</td><td>父节点 ID；根节点为空。不要同时维护 parent 和 children 两套关系。</td></tr>
+                <tr><td><code>translation</code></td><td>[number, number, number]?</td><td>局部平移，Y-up、米。</td></tr>
+                <tr><td><code>rotation</code></td><td>[number, number, number, number]?</td><td>局部旋转四元数，顺序 <code>[x, y, z, w]</code>。</td></tr>
+                <tr><td><code>scale</code></td><td>[number, number, number]?</td><td>局部缩放，默认 <code>[1, 1, 1]</code>。</td></tr>
+                <tr><td><code>matrix</code></td><td>number[16]?</td><td>已有矩阵时可直接给列主序矩阵；与 TRS 二选一。</td></tr>
+                <tr><td><code>mesh</code></td><td>number?</td><td>指向 <code>meshes</code> 的索引；纯分组节点为空。</td></tr>
+                <tr><td><code>skin</code></td><td>number?</td><td>指向 <code>skins</code> 的索引；配合 <code>JOINTS_0 / WEIGHTS_0</code> 烘焙蒙皮。</td></tr>
+                <tr><td><code>extras</code></td><td>Record&lt;string, unknown&gt;?</td><td>业务字段，例如设备 ID、类型、温度。渲染器不读取，编辑器和业务侧可以编辑。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="callout warn">
+        <div class="callout-title">业务字段不要写进 name</div>
+        <p>把温度、设备编号拼进节点名，短期能显示，长期无法查询和回写。统一放 <code>extras</code>，名称只负责人类可读。</p>
+    </div>
+
+    <h2 id="mesh">Mesh 与 Primitive：几何怎么放</h2>
+    <p>这一节说明几何数据的组织方式。一个 mesh 可以包含多个 primitive；每个 primitive 是一组共享材质的几何数据，不同材质必须拆开，否则渲染器无法正确批次。</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+            <tbody>
+                <tr><td><code>attributes.POSITION</code></td><td>Float32Array</td><td>顶点坐标，长度必须是 3 的倍数。</td></tr>
+                <tr><td><code>attributes.NORMAL</code></td><td>Float32Array?</td><td>法线，长度与 POSITION 对齐；缺失时由适配器补算或标记为无光照。</td></tr>
+                <tr><td><code>attributes.TEXCOORD_0</code></td><td>Float32Array?</td><td>第一套 UV，长度必须是 2 的倍数。</td></tr>
+                <tr><td><code>attributes.COLOR_0</code></td><td>Float32Array?</td><td>顶点色，RGBA 或 RGB，适配器需统一为 RGBA。</td></tr>
+                <tr><td><code>indices</code></td><td>Uint16Array | Uint32Array?</td><td>三角形索引，或 lines 的成对端点、points 的点索引；为空时按顶点顺序绘制。</td></tr>
+                <tr><td><code>material</code></td><td>number?</td><td>指向 <code>materials</code> 的索引。</td></tr>
+                <tr><td><code>mode</code></td><td>"triangles" | "lines" | "points"</td><td>绘制模式，默认 <code>triangles</code>。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>运行时用 typed array 保存，减少内存拷贝；导出 JSON 时再转成普通数组。服务端不需要生成 typed array，它只输出 GLB，浏览器适配器负责还原。glTF 的 TRIANGLE_STRIP / FAN、LINE_STRIP / LOOP 会先展开成 <code>triangles</code> 或成对端点，再写入 ModelAsset。</p>
+
+    <h2 id="material">Material 与 Texture：外观怎么描述</h2>
+    <p>这一节说明基色、金属度、粗糙度、透明模式与贴图索引；第一版材质以 glTF 的 PBR 金属粗糙度为基准，同时保留扩展位置。OBJ / STL 没有 PBR 时，适配器填默认值，不要伪造金属度。</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+            <tbody>
+                <tr><td><code>baseColorFactor</code></td><td>[number, number, number, number]</td><td>RGBA，默认 <code>[1, 1, 1, 1]</code>。</td></tr>
+                <tr><td><code>baseColorTexture</code></td><td>number?</td><td>指向 <code>textures</code> 的索引。</td></tr>
+                <tr><td><code>metallicFactor</code></td><td>number</td><td>0–1，默认 0。</td></tr>
+                <tr><td><code>roughnessFactor</code></td><td>number</td><td>0–1，默认 1。</td></tr>
+                <tr><td><code>emissiveFactor</code></td><td>[number, number, number]?</td><td>自发光颜色。</td></tr>
+                <tr><td><code>emissiveTexture</code></td><td>number?</td><td>自发光贴图索引。</td></tr>
+                <tr><td><code>alphaMode</code></td><td>"OPAQUE" | "MASK" | "BLEND"</td><td>透明模式，默认 <code>OPAQUE</code>。</td></tr>
+                <tr><td><code>alphaCutoff</code></td><td>number?</td><td><code>MASK</code> 模式的裁切阈值。</td></tr>
+                <tr><td><code>doubleSided</code></td><td>boolean</td><td>是否关闭背面剔除，默认 <code>false</code>。</td></tr>
+                <tr><td><code>extensions</code></td><td>Record&lt;string, unknown&gt;?</td><td>保留 KHR 扩展或业务扩展，核心不认识的扩展不能丢弃。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Texture 字段</th><th>说明</th></tr></thead>
+            <tbody>
+                <tr><td><code>source</code></td><td>图片 URL、Blob URL 或已解码的 ImageBitmap。服务端转换时优先嵌入 GLB，避免贴图丢失。</td></tr>
+                <tr><td><code>sampler.wrapS / wrapT</code></td><td>重复、镜像或夹取。非 2 的幂贴图在 WebGL1 下不能直接 REPEAT，需要适配器或渲染器缩放到 2 的幂。</td></tr>
+                <tr><td><code>sampler.minFilter / magFilter</code></td><td>缩小/放大过滤，默认线性。</td></tr>
+                <tr><td><code>colorSpace</code></td><td><code>srgb</code> 或 <code>linear</code>。颜色贴图用 sRGB，法线/粗糙度用 linear。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h2 id="adapter">适配器协议：新格式接入哪里</h2>
+    <p>这一节给适配器的最小职责：声明自己是谁、支持什么扩展名、判断能不能处理、返回 ModelAsset。每个格式入口只做四件事：声明自己是谁、支持什么扩展名、判断能不能处理、返回 <code>ModelAsset</code>。适配器之间不互相调用，也不把格式细节泄漏给渲染器。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">adapter.ts</span><span class="code-lang">TypeScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="typescript">interface ModelAdapter {
+    id: string;
+    extensions: string[];
+    canHandle(source: ModelSource): boolean;
+    load(source: ModelSource, options?: LoadOptions): Promise&lt;ModelAsset&gt;;
+}
+
+interface ModelSource {
+    url?: string;
+    file?: File;
+    buffer?: ArrayBuffer;
+    baseUrl?: string;
+}</pre>
+    </div>
+
+    <p>包入口按格式拆开，避免把解析器全打进主包：<code>@vislite/renderer3d/gltf</code>、<code>@vislite/renderer3d/obj</code>、<code>@vislite/renderer3d/stl</code>、<code>@vislite/renderer3d/ply</code>。核心包只保留类型和渲染，不默认引入任何适配器。</p>
+
+    <h3 id="format-matrix">当前浏览器适配器</h3>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>入口</th><th>输入与能力</th><th>边界</th></tr></thead>
+            <tbody>
+                <tr><td><code>/gltf</code></td><td>glTF 2.0 / GLB 2.0；节点、三角面 / 线 / 点、TRS 或矩阵、PBR 基色与贴图、sparse accessor、节点 TRS 动画（含 CUBICSPLINE）</td><td>支持 <code>JOINTS_0 / WEIGHTS_0</code> + <code>JOINTS_1 / WEIGHTS_1</code> 的 8 权重 CPU 蒙皮；morph target 支持 <code>POSITION / NORMAL</code> 增量与 weights 动画；<code>KHR_animation_pointer</code> 的节点 TRS / weights 指针已映射；材质 / 贴图指针与 Draco 只提示 warning</td></tr>
+                <tr><td><code>/obj</code></td><td>OBJ 文本；MTL 的基色、透明度与 <code>map_Kd</code>；四边面按扇形三角化；按 <code>o</code> / <code>g</code> 分成节点</td><td>不支持动画、骨骼，也不猜测缺失的 MTL；缺失时给出 warning</td></tr>
+                <tr><td><code>/stl</code></td><td>二进制 STL 与 ASCII STL；保留三角面法线，输出单个节点</td><td>没有材质、UV、节点层级；单位与 Y-up 轴按约定处理</td></tr>
+                <tr><td><code>/ply</code></td><td>ASCII / binary little-endian / binary big-endian；位置、法线、UV、顶点颜色与面</td><td>没有面时输出点图元；不处理自定义元素语义</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p>所有入口都接受 URL、<code>ArrayBuffer</code>、<code>File</code>、<code>Blob</code>，或 <code>{ url, file, buffer, files, baseUrl }</code>。OBJ 的外部 MTL 与贴图、glTF 的 <code>.bin</code> 与贴图，都会先按相对路径查找，再按 <code>files</code> 的文件名匹配；跨域时服务端必须允许 CORS。</p>
+
+    <h2 id="server-contract">服务端转换契约：FBX / IFC / STEP 怎么输出</h2>
+    <p>这一节约定转换服务的输出边界：只生成 GLB 与 metadata.json，浏览器不增加第二套渲染路径。第一版不做服务端转换，但未来转换应用的输出必须先满足下面这份契约。这样浏览器侧不需要为 FBX 或 IFC 增加第二套渲染路径。</p>
+
+    <ol>
+        <li><strong>输入：</strong>原始文件 + 可选业务 metadata；服务端负责格式识别、大小限制、病毒/脚本检查和超时。</li>
+        <li><strong>输出：</strong>一个 GLB，贴图优先嵌入；同名 <code>metadata.json</code> 记录单位、坐标轴、包围盒、源格式和转换器版本。</li>
+        <li><strong>坐标与单位：</strong>转成 Y-up、米；不要要求浏览器猜 Z-up 或厘米。</li>
+        <li><strong>稳定 ID：</strong>节点 <code>id</code> 或 <code>extras.stableId</code> 必须可重复生成，不能每次转换都变。</li>
+        <li><strong>业务语义：</strong>设备编号、类型、温度等写进节点 <code>extras</code>；不要把 JSON 字符串塞进节点名，也不要写进材质名。</li>
+        <li><strong>材质：</strong>保留 PBR 基色、金属度、粗糙度、自发光、透明模式和双面标志；无法映射的扩展保留原名。</li>
+        <li><strong>失败：</strong>返回结构化错误码和可读信息，不返回半成品 GLB。</li>
+    </ol>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">metadata.json</span><span class="code-lang">JSON</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="json">{
+  "assetVersion": "1.0",
+  "sourceFormat": "fbx",
+  "upAxis": "Y",
+  "unit": "meter",
+  "bounds": { "min": [-12, 0, -8], "max": [12, 6, 8] },
+  "generator": "renderer3d-converter/0.1.0",
+  "warnings": []
+}</pre>
+    </div>
+
+    <h2 id="gltf-map">glTF 映射速查：查字段用</h2>
+    <p>这一节是查表页，不解释每个字段的语义；写适配器时按行查找 glTF 字段对应到 ModelAsset 的哪里。</p>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>glTF</th><th>ModelAsset</th><th>注意</th></tr></thead>
+            <tbody>
+                <tr><td><code>scene.nodes</code></td><td><code>nodes</code> 根节点</td><td>保留节点层级，不扁平化。</td></tr>
+                <tr><td><code>node.mesh</code></td><td><code>node.mesh</code></td><td>索引映射，不复制几何。</td></tr>
+                <tr><td><code>mesh.primitives</code></td><td><code>mesh.primitives</code></td><td>每个 primitive 单独保留材质。</td></tr>
+                <tr><td><code>accessor</code></td><td><code>attributes</code> / <code>indices</code></td><td>转 typed array；处理 byteOffset 和 stride。</td></tr>
+                <tr><td><code>material.pbrMetallicRoughness</code></td><td><code>material</code></td><td>基色、金属度、粗糙度直接映射。</td></tr>
+                <tr><td><code>image / texture / sampler</code></td><td><code>textures</code></td><td>保留颜色空间和 wrap 模式。</td></tr>
+                <tr><td><code>node.extras</code></td><td><code>node.extras</code></td><td>业务字段原样保留。</td></tr>
+                <tr><td><code>animations</code></td><td><code>animations[]</code></td><td>只保留 <code>translation / rotation / scale</code> 通道，按片段保留时间与关键值。</td></tr>
+                <tr><td><code>skins</code></td><td><code>skins[]</code></td><td>关节节点 id 与 <code>inverseBindMatrices</code>；配合 <code>JOINTS_0 / WEIGHTS_0</code> 在 CPU 烘焙蒙皮。</td></tr>
+                <tr><td><code>extensionsUsed</code></td><td><code>metadata.extensions</code></td><td>不认识的扩展不能静默丢弃。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h2 id="compatibility">版本与兼容：什么时候会破坏契约</h2>
+    <p>这一节给出升级边界：适配器必须校验 <code>assetVersion</code>。同一大版本内新增字段只能追加，不能改语义；遇到未知字段保留，不能因为编辑器不认识就删掉。服务端转换器和浏览器适配器都应提供同一份 JSON Schema，方便做契约测试。</p>
+
+    <div class="callout">
+        <div class="callout-title">第一版的范围</div>
+        <p>浏览器侧已支持 glTF / GLB、OBJ、STL、PLY 加载；glTF 节点 TRS 动画（含 CUBICSPLINE）与 8 权重蒙皮可通过 <code>renderer.addAnimatedModel()</code> 播放；OBJ 可读取同目录 MTL 与贴图，STL 同时支持二进制和 ASCII，PLY 支持 ASCII / 二进制与顶点颜色。编辑器额外支持新建空场景与立方体 / 平面 / 球体 / 圆柱体、对象重命名 / 复制 / 删除、材质（含多 primitive 切换）与本地贴图编辑、数字输入与视口移动 / 旋转 / 缩放手柄、<code>.scene.json</code> 导入、撤销 / 重做和工程保存，以及 GLB 与 <code>ModelAsset</code> JSON 导出；两种导出都会过滤相机 / 灯光 / 地面辅助对象，工程保存则保留它们；导入导出会保留 <code>skins</code>、<code>animations</code>、<code>JOINTS_* / WEIGHTS_*</code>、morph targets 与 weights，并提供播放 / 暂停 / 时间轴预览与关节 / 骨链可视化；动画关键帧可在列表和曲线面板里增删、拖拽改值，动画层支持多剪辑按权重 / 速度 / 偏移混合，约束支持朝向目标、复制旋转和两骨 IK；相机可在对象页改投影参数并“从机位查看”，灯光可改颜色 / 强度 / 环境光并指定主光，材质的金属度 / 粗糙度 / Emissive 会进入视口近似预览；左侧“骨骼”页签列出关节层级，选中后可在对象页编辑 TRS；morph 节点可在对象页拖动权重滑杆，窄屏可用顶栏 ▤ / ◇ 打开场景与属性抽屉；选中节点后视口显示绿色世界包围盒、节点名称标签和 X/Y/Z 三轴指示，树行同步显示“已选”，缩放 / 旋转 / 动画播放时覆盖层跟随投影。FBX、服务端转换与材质 / 贴图指针不进入第一版。</p>
+    </div>
+</article>

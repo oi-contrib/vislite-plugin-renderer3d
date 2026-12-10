@@ -1,0 +1,132 @@
+<article class="doc-article" data-doc="overview">
+<h1 id="overview">快速开始</h1>
+        <p class="lead">基于 VISLite 的 3D 渲染器插件：在挂载容器里绘制可交互的柱体、散点、折线、网格、曲面、贴图场景与坐标轴。</p>
+
+        <div class="version-card">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M10 2.5 17 6.5v7L10 17.5 3 13.5v-7Z" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M10 2.5v7m0 0L3 6.5m7 3 7-3M10 9.5v8" stroke="currentColor" stroke-width="1.4"/>
+            </svg>
+            <p><strong>Renderer3D</strong> 负责相机、光照、投影、批次缓冲和拾取；只支持 WebGL，不可用时会在初始化阶段抛出明确错误。</p>
+        </div>
+
+        <p>插件把 3D 场景收敛为两个对象：<code>renderer</code> 与 <code>renderer.camera</code>。业务侧只需要描述图元与相机，不需要维护 GPU 绘制细节。</p>
+
+<section>
+            <h2 id="install">安装</h2>
+            <p><code>vislite</code> 是 peer dependency，不会被插件重复打包；请先安装核心，再安装插件。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">terminal</span>
+                    <span class="code-lang">Shell</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="shell">npm install vislite@2
+npm install @vislite/renderer3d</pre>
+            </div>
+
+            <p>包内提供 UMD、ESM 与压缩产物。直接引用 ESM 时：</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">import.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">import { Renderer3D } from "@vislite/renderer3d";</pre>
+            </div>
+        </section>
+
+<section>
+            <h2 id="quick-start">快速开始</h2>
+            <p>先准备一个用于挂载的容器。Renderer3D 默认读取容器的 <code>clientWidth</code> 与 <code>clientHeight</code>，也可以显式传入逻辑尺寸。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">index.html</span>
+                    <span class="code-lang">HTML</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="html">&lt;div id="stage" style="width:100%;height:420px"&gt;&lt;/div&gt;</pre>
+            </div>
+
+            <p>构造 Renderer3D，添加柱体、散点、折线、曲面或坐标轴，再调用一次 <code>render()</code>。WebGL 不可用时会直接抛错，建议在业务侧捕获并展示占位提示。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">main.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">import { Renderer3D } from "@vislite/renderer3d";
+
+const stage = document.querySelector("#stage");
+
+const renderer = new Renderer3D(stage, {
+    width: stage.clientWidth,
+    height: stage.clientHeight,
+    dpr: window.devicePixelRatio,
+    camera: {
+        center: [0, 0.4, 0],
+        alpha: 30,
+        beta: 45,
+        distance: 4.8
+    },
+    light: { ambient: 0.55, intensity: 0.65 }
+});
+
+renderer.begin();
+
+renderer.addBox({
+    x: 0, y: 0, z: 0,
+    width: 1, height: 2, depth: 1,
+    color: "#4a90d9",
+    seriesIndex: 0,
+    dataIndex: 0
+});
+
+renderer.addPoint({
+    x: 0, y: 2.4, z: 0,
+    size: 8,
+    color: "#f8fafc",
+    seriesIndex: 0,
+    dataIndex: 1
+});
+
+renderer.addLine({
+    points: [[-1.4, 0, -1.4], [1.4, 0, -1.4]],
+    color: "rgba(148, 163, 184, 0.5)"
+});
+
+renderer.render();</pre>
+            </div>
+
+            <div class="callout">
+                <div class="callout-title">交互时只更新相机</div>
+                <p>场景在 <code>begin()</code> 时清空，添加完图元后不需要每帧重建。拖拽或滚轮只改 <code>renderer.camera</code>，再调用 <code>render()</code> 即可；单条数据变化用 <code>lastPrimitive</code> + <code>update()</code>，见<a href="./index.html?doc=editing">更新、删除与场景管理</a>。</p>
+            </div>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">loop.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">function frame() {
+    renderer.camera.beta += 0.25;
+    renderer.render();
+    requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);</pre>
+            </div>
+
+            <p>需要点击拾取时，在指针事件里取容器内的相对坐标，调用 <code>hitTest(x, y)</code>。</p>
+        </section>
+</article>

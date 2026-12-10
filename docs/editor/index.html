@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>模型编辑器 · @vislite/renderer3d</title>
+    <meta name="description" content="Renderer3D 模型编辑器：场景树、材质、历史、导入导出与 PWA 安装。">
+    <meta name="theme-color" content="#f2f5f9">
+    <script>
+        try {
+            var savedTheme = localStorage.getItem("renderer3d-docs-theme");
+            document.documentElement.setAttribute("data-theme", savedTheme === "dark" ? "dark" : "light");
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute("content", savedTheme === "dark" ? "#0b1016" : "#f2f5f9");
+        } catch (e) {
+            document.documentElement.setAttribute("data-theme", "light");
+        }
+    </script>
+    <link rel="manifest" href="./manifest.webmanifest?v=20261127icon2">
+    <link rel="icon" href="./icons/favicon.svg?v=20261127icon2" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=20261127icon2">
+    <link rel="stylesheet" href="./editor.css?v=20261128v47">
+</head>
+<body>
+<div class="editor-app">
+    <header class="topbar">
+        <a class="brand" href="../index.html?doc=overview" aria-label="返回 Renderer3D 文档">
+            <img class="brand-mark" src="../assets/logo.svg" alt="" width="64" height="64">
+            <span class="brand-name">Renderer3D Editor</span>
+        </a>
+        <a class="back-link" href="../index.html?doc=overview">← 返回文档</a>
+
+        <div class="file-chip" id="file-chip" title="当前工程" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false">
+            <span class="file-dot" id="file-dot"></span>
+            <b id="file-name">untitled.scene</b>
+            <span id="file-status">未加载模型</span>
+            <span class="file-caret" aria-hidden="true">▾</span>
+            <div class="file-menu" id="file-menu" role="menu" hidden>
+                <button type="button" data-new-scene role="menuitem">
+                    <b>＋ 新建场景</b>
+                    <span>相机 · 灯光 · 地面，不含模型</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="top-sep"></div>
+        <button class="tool" type="button" data-import>↑ 导入模型</button>
+        <div class="export-wrap">
+            <button class="tool primary" type="button" data-export aria-haspopup="menu" aria-expanded="false">↓ 导出 GLB <span class="caret">▾</span></button>
+            <div class="export-menu" id="export-menu" role="menu" hidden>
+                <button type="button" data-export-option="glb" role="menuitem">
+                    <b>导出 GLB</b>
+                    <span>推荐 · 运行时标准格式</span>
+                </button>
+                <button type="button" data-export-option="modelasset" role="menuitem">
+                    <b>导出 ModelAsset JSON</b>
+                    <span>可选 · 调试与后续转换</span>
+                </button>
+            </div>
+        </div>
+        <button class="tool ghost" type="button" data-save disabled title="保存为 .scene.json">保存</button>
+        <button class="icon-btn mobile-new-btn" type="button" data-new-scene title="新建场景" aria-label="新建场景">＋</button>
+
+        <div class="top-sep"></div>
+        <button class="icon-btn" type="button" data-undo disabled title="撤销">↶</button>
+        <button class="icon-btn" type="button" data-redo disabled title="重做">↷</button>
+
+        <div class="top-spacer"></div>
+        <button class="icon-btn mobile-panel-btn" id="panel-toggle" type="button" title="场景 / 骨骼面板" aria-expanded="false">▤</button>
+        <button class="icon-btn mobile-panel-btn" id="inspector-toggle" type="button" title="属性面板" aria-expanded="false">◇</button>
+        <button class="install-btn" type="button" data-install hidden>⤓ 安装应用</button>
+        <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题" title="切换主题">
+            <svg class="sun-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <svg class="moon-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M20 14.2A8.4 8.4 0 0 1 9.8 4a8.5 8.5 0 1 0 10.2 10.2Z" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+        </button>
+        <a class="icon-btn" href="../index.html?doc=help" title="帮助">?</a>
+    </header>
+
+    <div class="workspace">
+        <aside class="panel panel-left">
+            <div class="panel-head">
+                <div class="panel-tabs" role="tablist" aria-label="左侧面板">
+                    <button class="is-active" type="button" data-left-tab="scene" role="tab" aria-selected="true">场景</button>
+                    <button type="button" data-left-tab="resources" role="tab" aria-selected="false">资源</button>
+                    <button type="button" data-left-tab="skeleton" role="tab" aria-selected="false" hidden>骨骼</button>
+                </div>
+                <span class="panel-count" id="left-count">0</span>
+            </div>
+
+            <div class="left-pane" data-left-pane="scene">
+                <label class="search-box" for="scene-search">
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" stroke-width="1.6"/><path d="m12.8 12.8 4 4" stroke="currentColor" stroke-width="1.6"/></svg>
+                    <input id="scene-search" type="search" placeholder="查找节点" autocomplete="off" spellcheck="false">
+                    <kbd>⌘K</kbd>
+                </label>
+                <div class="tree" id="scene-tree">
+                    <div class="tree-row tree-root"><span class="tree-caret">▾</span><span class="tree-icon">S</span><b>Scene</b></div>
+                    <div class="empty-tree">
+                        <span class="empty-tree-icon">＋</span>
+                        <b>还没有节点</b>
+                        <span>导入 glTF / GLB / OBJ / STL / PLY / .scene.json 后，节点会显示在这里。</span>
+                    </div>
+                </div>
+                <div class="scene-stats">
+                    <strong>场景统计</strong>
+                    <span>节点 0 · Mesh 0</span>
+                    <span>材质 0 · 贴图 0</span>
+                    <span>动画 0 · 蒙皮 0</span>
+                </div>
+            </div>
+
+            <div class="left-pane" data-left-pane="resources" hidden>
+                <label class="search-box" for="resource-search">
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" stroke-width="1.6"/><path d="m12.8 12.8 4 4" stroke="currentColor" stroke-width="1.6"/></svg>
+                    <input id="resource-search" type="search" placeholder="查找资源" autocomplete="off" spellcheck="false">
+                </label>
+                <div class="empty-resource">
+                    <span class="empty-tree-icon">◇</span>
+                    <b>还没有资源</b>
+                    <span>材质与贴图会在导入后显示。</span>
+                </div>
+            </div>
+
+            <div class="left-pane" data-left-pane="skeleton" hidden>
+                <div class="skeleton-meta" id="skeleton-meta">导入带蒙皮的模型后显示关节层级。</div>
+                <div class="tree skeleton-tree" id="skeleton-tree"></div>
+            </div>
+        </aside>
+
+        <section class="viewport-wrap" id="drop-zone" aria-label="3D 视口">
+            <div id="viewport-3d" aria-label="3D 模型视口"></div>
+            <div class="selection-label" id="selection-label" hidden><i></i><b id="selection-name">节点</b><span>已选</span></div>
+            <div class="selection-gizmo" id="selection-gizmo" hidden aria-hidden="true">
+                <svg viewBox="-36 -36 72 72">
+                    <line x1="0" y1="0" x2="30" y2="0" stroke="#ff7b72"></line>
+                    <polygon points="30,0 23,-3 23,3" fill="#ff7b72"></polygon>
+                    <line x1="0" y1="0" x2="0" y2="-30" stroke="#7ee787"></line>
+                    <polygon points="0,-30 -3,-23 3,-23" fill="#7ee787"></polygon>
+                    <line x1="0" y1="0" x2="-23" y2="15" stroke="#79c0ff"></line>
+                    <polygon points="-23,15 -18,10 -14,17" fill="#79c0ff"></polygon>
+                    <circle cx="0" cy="0" r="2.1" fill="#ffffff"></circle>
+                </svg>
+            </div>
+            <svg class="transform-gizmo" id="transform-gizmo" hidden aria-hidden="true"></svg>
+            <div class="viewport-toolbar" role="toolbar" aria-label="视口工具">
+                <button class="vt add-tool" type="button" id="add-menu-button" aria-haspopup="menu" aria-expanded="false" title="添加对象（Shift+A）">＋ 添加</button>
+                <span class="vt-sep"></span>
+                <button class="vt is-active" type="button" data-tool="select">↖ 选择</button>
+                <span class="vt-sep"></span>
+                <button class="vt" type="button" data-tool="move">✥ 移动</button>
+                <button class="vt" type="button" data-tool="rotate">⟳ 旋转</button>
+                <button class="vt" type="button" data-tool="scale">⤢ 缩放</button>
+                <span class="vt-sep"></span>
+                <button class="vt" type="button" data-tool="grid"># 网格</button>
+                <button class="vt" type="button" data-tool="snap">⌁ 吸附</button>
+                <button class="vt" type="button" data-tool="skeleton" hidden>⌘ 骨骼</button>
+            </div>
+            <div class="add-menu" id="add-menu" role="menu" hidden>
+                <span class="add-menu-title">添加基础对象</span>
+                <button type="button" data-add-primitive="cube" role="menuitem">
+                    <span class="add-menu-icon cube-icon"></span>
+                    <b>立方体</b>
+                    <small>Cube</small>
+                </button>
+                <button type="button" data-add-primitive="plane" role="menuitem">
+                    <span class="add-menu-icon plane-icon"></span>
+                    <b>平面</b>
+                    <small>Plane</small>
+                </button>
+                <button type="button" data-add-primitive="sphere" role="menuitem">
+                    <span class="add-menu-icon sphere-icon"></span>
+                    <b>球体</b>
+                    <small>Sphere</small>
+                </button>
+                <button type="button" data-add-primitive="cylinder" role="menuitem">
+                    <span class="add-menu-icon cylinder-icon"></span>
+                    <b>圆柱体</b>
+                    <small>Cylinder</small>
+                </button>
+                <span class="add-menu-hint">Shift + A</span>
+            </div>
+            <div class="viewport-hud">
+                <span id="transform-state">选择 · 未选中</span>
+                <span>透视 · 50°</span>
+                <span>Y-up · 米</span>
+                <span id="webgl-state">检测 WebGL…</span>
+            </div>
+
+            <div class="animation-dock" id="animation-dock" hidden>
+                <button class="anim-play" id="animation-toggle" type="button" title="播放 / 暂停动画">▶ 播放</button>
+                <label class="anim-clip">
+                    <span>剪辑</span>
+                    <select id="animation-clip" aria-label="选择动画剪辑"></select>
+                </label>
+                <button class="anim-exit" id="animation-clip-new" type="button" title="新建空动画剪辑">＋</button>
+                <button class="anim-exit" id="animation-clip-delete" type="button" title="删除当前动画剪辑">✕</button>
+                <button class="anim-exit" id="animation-clip-rename" type="button" title="重命名当前动画剪辑">✎</button>
+                <button class="anim-exit" id="animation-clip-copy" type="button" title="复制当前动画剪辑">⧉</button>
+                <label class="anim-duration" title="剪辑时长，可以大于最后一个关键帧">
+                    <span>时长</span>
+                    <input id="animation-duration" type="number" min="0.01" max="3600" step="0.01" value="1.00" aria-label="动画剪辑时长">
+                    <em>s</em>
+                </label>
+                <label class="anim-track">
+                    <input id="animation-scrub" type="range" min="0" max="1" step="0.01" value="0" aria-label="动画时间">
+                    <span class="anim-time"><b id="animation-now">0.00</b><span id="animation-total"> / 0.00s</span></span>
+                </label>
+                <button class="anim-exit" id="animation-key" type="button" title="在当前时间为选中节点插入 TRS 关键帧">◆ 插帧</button>
+                <button class="anim-exit" id="animation-weights-key" type="button" title="在当前时间为选中节点插入 Morph 权重关键帧">W 插帧</button>
+                <button class="anim-exit" id="animation-key-delete" type="button" title="删除选中节点在当前时间附近的关键帧">◇ 删帧</button>
+                <select id="animation-interpolation" class="anim-select" aria-label="插值方式" title="选中节点通道的插值方式">
+                    <option value="LINEAR">LINEAR</option>
+                    <option value="STEP">STEP</option>
+                    <option value="CUBICSPLINE">CUBICSPLINE</option>
+                </select>
+                <button class="anim-exit anim-curve-toggle" id="animation-curve-toggle" type="button" title="关键帧列表与曲线编辑器">〽</button>
+                <button class="anim-exit" id="animation-layer-toggle" type="button" title="动画层与约束 / IK">层</button>
+                <button class="anim-exit" id="animation-exit" type="button" title="退出动画预览">静态</button>
+            </div>
+
+            <section class="curve-panel" id="curve-panel" hidden aria-label="关键帧与曲线编辑器">
+                <div class="curve-head">
+                    <div class="curve-head-title">
+                        <b>关键帧 / 曲线</b>
+                        <span id="curve-node-label">未选中节点</span>
+                    </div>
+                    <div class="curve-head-actions">
+                        <span class="curve-key-count" id="curve-key-count">0 帧</span>
+                        <button class="curve-close" id="curve-close" type="button" title="收起曲线面板">收起</button>
+                    </div>
+                </div>
+                <div class="curve-body">
+                    <div class="curve-list">
+                        <div class="curve-list-head">
+                            <span>时间</span>
+                            <span>通道</span>
+                        </div>
+                        <div class="curve-list-rows" id="curve-keyframe-list"></div>
+                    </div>
+                    <div class="curve-visual">
+                        <div class="curve-toolbar">
+                            <label class="curve-select-label">曲线
+                                <select id="curve-channel-select" aria-label="选择曲线通道"></select>
+                            </label>
+                            <span class="curve-readout" id="curve-value-readout">—</span>
+                            <button class="curve-fit" id="curve-fit" type="button" title="适配曲线显示范围">适配</button>
+                        </div>
+                        <div class="curve-canvas-wrap">
+                            <canvas id="curve-canvas" aria-label="动画曲线视图"></canvas>
+                            <div class="curve-empty" id="curve-empty">选中带关键帧的节点后显示曲线</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="curve-foot">拖拽曲线点：横向改时间，纵向改数值；列表中的时间会移动该节点全部通道。</div>
+            </section>
+
+            <section class="animation-advanced" id="animation-advanced-panel" hidden aria-label="动画层与约束">
+                <div class="advanced-head">
+                    <div class="advanced-head-title">
+                        <b>动画层 / 约束</b>
+                        <span id="advanced-node-label">未选中节点</span>
+                    </div>
+                    <div class="advanced-head-actions">
+                        <span class="advanced-count" id="advanced-count">0 层 · 0 约束</span>
+                        <button class="advanced-close" id="advanced-close" type="button" title="收起动画层与约束">收起</button>
+                    </div>
+                </div>
+                <div class="advanced-body">
+                    <section class="advanced-section">
+                        <div class="advanced-section-head">
+                            <div><b>动画层</b><em>多剪辑按权重混合，层顺序不影响结果</em></div>
+                            <div class="advanced-add">
+                                <select id="animation-layer-clip" aria-label="选择要加入的剪辑"></select>
+                                <button type="button" id="animation-layer-add" title="把选中的剪辑加入动画层">＋ 层</button>
+                            </div>
+                        </div>
+                        <div class="advanced-list" id="animation-layer-list"></div>
+                    </section>
+                    <section class="advanced-section">
+                        <div class="advanced-section-head">
+                            <div><b>约束 / IK</b><em>作用于当前选中节点</em></div>
+                            <div class="advanced-add">
+                                <select id="animation-constraint-type" aria-label="约束类型">
+                                    <option value="lookAt">朝向目标</option>
+                                    <option value="copyRotation">复制旋转</option>
+                                    <option value="ik2">两骨 IK</option>
+                                </select>
+                                <select id="animation-constraint-target" aria-label="约束目标节点"></select>
+                                <button type="button" id="animation-constraint-add" title="为当前节点添加约束">＋ 约束</button>
+                            </div>
+                        </div>
+                        <div class="advanced-list" id="animation-constraint-list"></div>
+                    </section>
+                </div>
+                <div class="advanced-foot">动画层从列表中按权重混合；约束按列表顺序求值。两骨 IK 以选中节点为末端，自动取两级父关节，目标节点为牵引点。</div>
+            </section>
+
+            <div class="empty-state" id="empty-state">
+                <span class="empty-icon">⌂</span>
+                <h1>从空场景开始，或导入模型</h1>
+                <p>新建一个带相机、灯光和地面的空场景，再往里面加立方体、平面、球体或圆柱体；也可以拖入 <code>.glb</code> / <code>.gltf</code> / <code>.obj</code> / <code>.stl</code> / <code>.ply</code> / <code>.scene.json</code>。外链 glTF 请同时选择 <code>.bin</code> 与贴图；OBJ 请带上 MTL 和贴图。</p>
+                <div class="empty-actions">
+                    <button class="empty-primary" type="button" data-new-scene>新建场景</button>
+                    <button class="empty-secondary" type="button" data-import>选择模型文件</button>
+                </div>
+                <span class="empty-note">新建场景默认包含相机 / 灯光 / 地面 · 支持 glTF 2.0 / GLB / OBJ / STL / PLY / .scene.json · 动画与蒙皮数据会保留并导出</span>
+            </div>
+
+            <div class="axis-widget" id="axis-widget" role="group" aria-label="视图方向" hidden>
+                <svg class="axis-lines" id="axis-lines" aria-hidden="true">
+                    <line data-axis-line="x"></line>
+                    <line data-axis-line="y"></line>
+                    <line data-axis-line="z"></line>
+                </svg>
+                <span class="axis-ball axis-neg" data-axis-ball="neg-x" role="button" tabindex="0" aria-label="-X 视图" title="-X 视图"></span>
+                <span class="axis-ball axis-neg" data-axis-ball="neg-y" role="button" tabindex="0" aria-label="-Y 视图" title="-Y 视图"></span>
+                <span class="axis-ball axis-neg" data-axis-ball="neg-z" role="button" tabindex="0" aria-label="-Z 视图" title="-Z 视图"></span>
+                <span class="axis-ball axis-x" data-axis-ball="x" role="button" tabindex="0" aria-label="+X 视图" title="+X 视图"></span>
+                <span class="axis-ball axis-y" data-axis-ball="y" role="button" tabindex="0" aria-label="+Y 视图" title="+Y 视图"></span>
+                <span class="axis-ball axis-z" data-axis-ball="z" role="button" tabindex="0" aria-label="+Z 视图" title="+Z 视图"></span>
+                <span class="axis-origin" role="button" tabindex="0" aria-label="重置视图" title="重置视图"></span>
+            </div>
+
+            <div class="viewport-foot">
+                <b id="viewport-file">untitled.scene</b>
+                <span>拖拽旋转 · 滚轮缩放 · 选中后 W/E/R 变换</span>
+            </div>
+        </section>
+
+        <aside class="panel panel-right">
+            <div class="panel-tabs inspector-tabs" role="tablist" aria-label="属性面板">
+                <button class="is-active" type="button" data-right-tab="object" role="tab" aria-selected="true">对象</button>
+                <button type="button" data-right-tab="material" role="tab" aria-selected="false">材质</button>
+                <button type="button" data-right-tab="data" role="tab" aria-selected="false">数据</button>
+            </div>
+
+            <div class="right-pane" data-right-pane="object">
+                <div class="inspector-empty">
+                    <span class="inspector-icon">◇</span>
+                    <b>没有选中对象</b>
+                    <p>在场景树或视口里选择一个节点，这里会显示变换与材质。</p>
+                </div>
+                <div class="disabled-inspector" aria-hidden="true">
+                    <label>位置</label><div class="disabled-input">0.00 &nbsp; 0.00 &nbsp; 0.00</div>
+                    <label>旋转</label><div class="disabled-input">0° &nbsp; 0° &nbsp; 0°</div>
+                    <label>缩放</label><div class="disabled-input">1.00 &nbsp; 1.00 &nbsp; 1.00</div>
+                </div>
+            </div>
+
+            <div class="right-pane" data-right-pane="material" hidden>
+                <div class="inspector-empty">
+                    <span class="inspector-icon">◈</span>
+                    <b>没有材质</b>
+                    <p>导入模型后，选择节点可以查看 baseColor、金属度、粗糙度和贴图。</p>
+                </div>
+            </div>
+
+            <div class="right-pane" data-right-pane="data" hidden>
+                <div class="inspector-empty">
+                    <span class="inspector-icon">≋</span>
+                    <b>没有业务数据</b>
+                    <p>节点 <code>extras</code> 会显示在这里；服务端转换器可用它回写设备字段。</p>
+                </div>
+            </div>
+
+            <div class="right-foot">
+                <span id="history-state">历史 0 步</span>
+                <span id="save-state">未加载模型</span>
+            </div>
+        </aside>
+    </div>
+    <div class="panel-backdrop" id="panel-backdrop" hidden></div>
+
+    <footer class="statusbar">
+        <span class="status-ok" id="editor-state">● 编辑器就绪</span>
+        <span id="stat-nodes">节点 0</span>
+        <span id="stat-textures">贴图 0</span>
+        <span id="stat-triangles">三角形 0</span>
+        <span id="stat-size">0 B</span>
+        <span class="status-right" id="pwa-status">离线缓存未启用</span>
+    </footer>
+</div>
+
+<input id="file-input" type="file" accept=".glb,.gltf,.obj,.stl,.ply,.json,.bin,.mtl,.png,.jpg,.jpeg,.webp,.gif" multiple hidden>
+<input id="texture-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+
+<div class="modal-backdrop" id="new-scene-dialog" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="new-scene-title">
+        <div class="modal-head">
+            <span class="modal-icon">⌂</span>
+            <div>
+                <h2 id="new-scene-title">新建场景</h2>
+                <p>当前工程还有未保存的修改。</p>
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="modal-primary" type="button" data-new-action="save">保存后新建</button>
+            <button type="button" data-new-action="discard">直接新建</button>
+            <button type="button" data-new-action="cancel">取消</button>
+        </div>
+        <span class="modal-foot">新建会清空当前工程；相机 / 灯光 / 地面会作为辅助对象保留。</span>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="texture-dialog" hidden>
+    <div class="modal-card texture-card" role="dialog" aria-modal="true" aria-labelledby="texture-title">
+        <div class="modal-head">
+            <span class="modal-icon">◈</span>
+            <div>
+                <h2 id="texture-title">Base texture</h2>
+                <p id="texture-subtitle">给当前材质选一张本地图片。</p>
+            </div>
+        </div>
+        <div class="texture-preview" id="texture-preview">
+            <span>无贴图</span>
+        </div>
+        <div class="modal-actions">
+            <button class="modal-primary" type="button" data-texture-action="choose">选择本地图片</button>
+            <button type="button" data-texture-action="clear">清除贴图</button>
+            <button type="button" data-texture-action="cancel">取消</button>
+        </div>
+        <span class="modal-foot">只从本地上传；支持 PNG / JPEG / WebP / GIF。贴图会写入工程与 GLB 导出。</span>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="animation-clip-dialog" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="animation-clip-dialog-title">
+        <div class="modal-head">
+            <span class="modal-icon">◆</span>
+            <div>
+                <h2 id="animation-clip-dialog-title">重命名动画剪辑</h2>
+                <p>名称会写入 .scene.json 和 GLB 导出。</p>
+            </div>
+        </div>
+        <label class="modal-field">
+            <span>剪辑名称</span>
+            <input id="animation-clip-name-input" type="text" maxlength="80" autocomplete="off">
+        </label>
+        <div class="modal-actions">
+            <button class="modal-primary" type="button" data-animation-clip-action="apply">应用</button>
+            <button type="button" data-animation-clip-action="cancel">取消</button>
+        </div>
+        <span class="modal-foot">按 Enter 应用，Esc 取消；空名称会回退为「动画 N」。</span>
+    </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="./vendor/vislite.umd.min.js?v=20261127g"></script>
+<script src="./vendor/renderer3d.min.js?v=20261128v92"></script>
+<script type="module" src="./editor-main.js?v=20261128v101"></script>
+</body>
+</html>

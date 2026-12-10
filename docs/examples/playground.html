@@ -1,0 +1,64 @@
+<article class="showcase-article playground-page" data-doc="playground">
+<section class="playground-wrap" id="playground">
+    <div class="playground-head">
+        <div class="playground-crumb">
+            <a href="./index.html?doc=examples">示例</a>
+            <span>/</span>
+            <h1 id="crumb-title">三维柱体阵列</h1>
+        </div>
+    </div>
+
+    <div class="playground-grid">
+        <section class="code-pane" aria-label="场景代码">
+            <div class="code-topbar">
+                <div class="code-tabs" role="tablist" aria-label="代码视图">
+                    <button class="code-tab is-active" type="button" role="tab" aria-selected="true" data-code-tab="edit">代码编辑</button>
+                    <button class="code-tab" type="button" role="tab" aria-selected="false" data-code-tab="full">完整代码</button>
+                </div>
+                <div class="code-tools">
+                    <span class="code-lang-badge">JS</span>
+                    <button class="run-btn" type="button" id="run-code">
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3.5 2.4 6 3.6-6 3.6Z" fill="currentColor"/></svg>
+                        运行
+                    </button>
+                </div>
+            </div>
+
+            <div class="code-editor" id="code-editor">
+                <pre class="code-behind" id="code-behind" aria-hidden="true"><code id="code-highlight"></code></pre>
+                <textarea class="code-input" id="code-input" spellcheck="false" wrap="off" aria-label="编辑场景代码"></textarea>
+                <div class="full-view" id="full-view" hidden>
+                    <pre><code id="full-code"></code></pre>
+                </div>
+            </div>
+
+            <div class="code-foot">
+                <span id="code-file">scene.js</span>
+                <span>⌘ / Ctrl + Enter 运行</span>
+            </div>
+        </section>
+
+        <section class="preview-pane" aria-label="实时预览">
+            <div class="preview-head">
+                <div>
+                    <h2 id="preview-title">三维柱体阵列</h2>
+                    <p id="preview-meta">16 柱体 + 16 顶部散点</p>
+                </div>
+                <div class="preview-meta">
+                    <span class="category-chip" id="preview-category">柱体</span>
+                    <span class="mode-chip" id="mode-chip">检测中…</span>
+                </div>
+            </div>
+
+            <div class="preview-stage">
+                <iframe id="preview-frame" title="Renderer3D 实时预览"></iframe>
+            </div>
+
+            <div class="preview-foot">
+                <span class="run-status" id="run-status">正在准备预览…</span>
+                <span>拖动旋转 · 滚轮缩放 · 点击拾取</span>
+            </div>
+        </section>
+    </div>
+</section>
+</article>

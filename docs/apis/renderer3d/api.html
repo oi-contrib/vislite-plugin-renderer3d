@@ -1,0 +1,88 @@
+<article class="doc-article" data-doc="api">
+<h1 id="api">总览</h1>
+<p>本页是 API 总览：先看构造与相机，再用成员索引跳到具体子页。<code>add</code> 与 <code>update</code> / <code>remove</code> 等链式方法返回 <code>this</code>，<code>addAnimatedModel()</code> 返回动画控制器，<code>lastPrimitive</code> / <code>getPrimitive()</code> 返回图元，<code>project()</code> 与 <code>hitTest()</code> 返回计算结果。</p>
+            <div class="table-wrap">
+                <table class="api-table api-methods">
+                    <colgroup><col class="col-method"><col></colgroup>
+                    <thead><tr><th>子页</th><th>内容</th></tr></thead>
+                    <tbody>
+                        <tr><td><a href="./index.html?doc=primitives">图元方法</a></td><td><code>addBox</code>、<code>addPoint</code>、<code>addLine</code>、<code>addMesh</code>、<code>addSurface</code> 的用途与参数。</td></tr>
+                        <tr><td><a href="./index.html?doc=editing">更新、删除与场景管理</a></td><td><code>lastPrimitive</code>、<code>update</code>、<code>remove</code> 与 <code>begin()</code> 重建的取舍。</td></tr>
+                        <tr><td><a href="./index.html?doc=appearance">相机、光照与贴图</a></td><td>球面相机字段、自动取景、光照公式与纹理完整流程。</td></tr>
+                        <tr><td><a href="./index.html?doc=models">模型与动画</a></td><td><code>addModel</code>、<code>addAnimatedModel</code> 与动画控制器。</td></tr>
+                        <tr><td><a href="./index.html?doc=loaders">模型加载器</a></td><td><code>gltf</code> 与 <code>obj / stl / ply</code> 适配器。</td></tr>
+                        <tr><td><a href="./index.html?doc=axes">坐标轴</a></td><td><code>addAxes</code> 的轴范围、刻度、网格与标签。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3 id="options">构造参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>width</code></td><td>number</td><td>el.clientWidth</td><td>逻辑宽度。</td></tr>
+                        <tr><td><code>height</code></td><td>number</td><td>el.clientHeight</td><td>逻辑高度。</td></tr>
+                        <tr><td><code>dpr / pixelRatio</code></td><td>number</td><td>1</td><td>画布像素比，只放大 backing store。</td></tr>
+                        <tr><td><code>camera</code></td><td>object</td><td>见相机表</td><td>相机与投影参数。</td></tr>
+                        <tr><td><code>light</code></td><td>object</td><td>环境光 0.55 / 强度 0.65 / 方向 [0.4, 0.75, 0.5] / 颜色 [1, 1, 1]</td><td>环境光、主光强度、方向与颜色；完整行为见<a href="./index.html?doc=appearance#light">光照</a>。</td></tr>
+                        <tr><td><code>prepend</code></td><td>boolean</td><td>true</td><td>把 WebGL 画布插到容器首位。</td></tr>
+                        <tr><td><code>zIndex</code></td><td>number</td><td>0</td><td>WebGL 画布的 z-index。</td></tr>
+                        <tr><td><code>context</code></td><td>object</td><td><code>{ alpha: true, antialias: true, premultipliedAlpha: false }</code></td><td>创建 WebGL 上下文时透传的属性。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>构造时如果拿不到 WebGL 上下文，会清理残留画布并抛出 <code>VISLite Renderer3D: WebGL is not available</code>；实现中不保留 Canvas 路径。建议在业务侧捕获后显示占位提示。</p>
+
+            <h3 id="camera-options">camera 参数</h3>
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>projection</code></td><td>"perspective" | "orthographic"</td><td>"perspective"</td><td>投影模式。</td></tr>
+                        <tr><td><code>fov</code></td><td>number</td><td>50</td><td>透视视场角，单位度。</td></tr>
+                        <tr><td><code>orthoSize</code></td><td>number</td><td>2.5</td><td>正交视口半高，世界坐标单位。</td></tr>
+                        <tr><td><code>near / far</code></td><td>number</td><td>0.1 / 100</td><td>裁剪面。</td></tr>
+                        <tr><td><code>center</code></td><td>number[]</td><td>[0, 0, 0]</td><td>注视点。</td></tr>
+                        <tr><td><code>distance</code></td><td>number</td><td>4.2</td><td>观察距离。</td></tr>
+                        <tr><td><code>alpha / beta</code></td><td>number</td><td>30 / 45</td><td>俯仰角与水平旋转角，单位度。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>完整球面坐标公式、轨道控制、自动取景和正交取景配方见<a href="./index.html?doc=appearance#camera">相机、光照与贴图</a>；下表只列构造参数。</p>
+
+            <h3 id="methods">实例成员</h3>
+            <div class="table-wrap">
+                <table class="api-table api-methods">
+                    <colgroup><col class="col-method"><col class="col-return"><col></colgroup>
+                    <thead><tr><th>成员</th><th>返回</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>begin()</code></td><td>this</td><td>清空图元、坐标轴标签与投影缓存，开始一帧；相机和光照不变。</td></tr>
+                        <tr><td><code>addBox(options)</code></td><td>this</td><td>添加柱体。参数见<a href="./index.html?doc=primitives">图元方法</a>。</td></tr>
+                        <tr><td><code>addPoint(options)</code></td><td>this</td><td>添加散点。参数见<a href="./index.html?doc=primitives">图元方法</a>。</td></tr>
+                        <tr><td><code>addLine(options)</code></td><td>this</td><td>添加折线，支持逐顶点颜色。参数见<a href="./index.html?doc=primitives">图元方法</a>。</td></tr>
+                        <tr><td><code>addMesh(options)</code></td><td>this</td><td>添加三角网格，支持法线、线框与 UV 贴图。参数见<a href="./index.html?doc=primitives">图元方法</a>。</td></tr>
+                        <tr><td><code>addSurface(options)</code></td><td>this</td><td>按 X / Z 网格和高度生成参数曲面。参数见<a href="./index.html?doc=primitives">图元方法</a>。</td></tr>
+                        <tr><td><code>lastPrimitive</code></td><td>primitive | null</td><td>最近一次 add 产生的图元句柄；用于随后 <code>update</code> / <code>remove</code>。</td></tr>
+                        <tr><td><code>getPrimitive(index)</code></td><td>primitive | null</td><td>按 <code>scene.primitives</code> 下标取图元。</td></tr>
+                        <tr><td><code>update(primitive, patch)</code></td><td>this</td><td>原地合并字段并清空拾取缓存；下一次 <code>render()</code> 生效。见<a href="./index.html?doc=editing">场景编辑</a>。</td></tr>
+                        <tr><td><code>remove(primitive | index)</code></td><td>this</td><td>从场景删除一个图元；下一次 <code>render()</code> 生效。</td></tr>
+                        <tr><td><code>addModel(asset, options?)</code></td><td>this</td><td>消费 <code>ModelAsset</code>，把节点、网格、线、点和贴图加入当前场景。见<a href="./index.html?doc=models">模型与动画</a>。</td></tr>
+                        <tr><td><code>addAnimatedModel(asset, options?)</code></td><td>controller</td><td>加入模型并返回节点动画控制器；模型没有动画时也可以调用返回静态控制器，蒙皮网格会按关节姿态烘焙。见<a href="./index.html?doc=models">模型与动画</a>。</td></tr>
+                        <tr><td><code>addAxes(options)</code></td><td>this</td><td>添加三条主轴、地面网格、刻度和轴标签。见<a href="./index.html?doc=axes">坐标轴</a>。</td></tr>
+                        <tr><td><code>setLight(light)</code></td><td>this</td><td>合并更新环境光、主光强度、方向与颜色；只传一个字段时其他字段保持不变。见<a href="./index.html?doc=appearance#light">光照</a>。</td></tr>
+                        <tr><td><code>render()</code></td><td>this</td><td>清屏并绘制当前场景。</td></tr>
+                        <tr><td><code>project(x, y, z)</code></td><td>number[]</td><td>返回 <code>[screenX, screenY, ndcDepth]</code>。</td></tr>
+                        <tr><td><code>hitTest(x, y)</code></td><td>object | null</td><td>按屏幕坐标拾取最近的柱体、折线、散点或 mesh；折线按线段距离命中，mesh / 柱体按实际三角面求交。</td></tr>
+                        <tr><td><code>resize(w?, h?)</code></td><td>this</td><td>同步尺寸、相机、画布和 viewport。</td></tr>
+                        <tr><td><code>dispose()</code></td><td>this</td><td>移除画布，释放着色器、缓冲区并尝试丢失 WebGL 上下文。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>图元类的 <code>add</code> 为了链式调用返回 <code>this</code>，所以创建后读 <code>renderer.lastPrimitive</code> 保存句柄；拿到句柄后再 <code>update()</code> 或 <code>remove()</code>。整批数据切换才用 <code>begin()</code> 重建，逐条变化不要反复 <code>begin + add</code>。</p>
+</article>

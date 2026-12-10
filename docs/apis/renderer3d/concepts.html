@@ -1,0 +1,255 @@
+<article class="doc-article" data-doc="concepts">
+<section id="concepts">
+<h1>核心概念</h1>
+            <p>Renderer3D 不是一套完整的图表语法，而是 3D 图元的渲染底层。理解三个对象，后续 API 会简单很多：</p>
+            <ul>
+                <li><strong>scene</strong>：由 <code>begin()</code> 开启，<code>addBox()</code>、<code>addPoint()</code>、<code>addLine()</code>、<code>addMesh()</code>、<code>addSurface()</code>、<code>addAxes()</code> 写入，<code>render()</code> 消费。调用 <code>begin()</code> 会清空旧图元与投影缓存。</li>
+                <li><strong>camera</strong>：球面坐标相机，<code>alpha</code> 控制俯仰、<code>beta</code> 控制水平旋转、<code>distance</code> 控制距离。坐标单位是度，不是弧度；<code>projection</code> 决定透视或正交。</li>
+                <li><strong>primitive</strong>：柱体、散点、折线、三角网格、参数曲面。它们共享同一套颜色、透明、光照与拾取约定；盒体与三角网格还可以携带 UV 和贴图。</li>
+            </ul>
+
+            <p>Render3D 使用 <strong>Y 轴向上</strong> 的坐标约定：柱体的高度沿 Y，散点的 Y 是屏幕上的高度，曲面把 <code>values</code> 映射到 Y。X / Z 组成水平面。</p>
+            <p><code>addAxes()</code> 会在这个坐标系里生成主轴、地面网格和刻度；轴名与刻度值是 DOM 文本，渲染后按相机投影定位到画布上方。渲染器会用 CPU 射线检测不透明模型，位于 <code>mesh / box</code> 后方的刻度文字会被隐藏，避免文字穿透实体。</p>
+
+            <p>所有图元写入同一个交错顶点缓冲，再按三角形、线、点三段 <code>drawArrays</code>。因此图元添加顺序不会影响绘制区间。</p>
+        </section>
+
+<section>
+            <h2 id="lifecycle">场景与帧</h2>
+            <p>一次典型帧的顺序是：清空场景、添加图元、渲染、拾取。数据不变时，前两步只需要执行一次。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">frame.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">// 数据变化时重建场景
+renderer.begin();
+renderer.addBox(boxOptions);
+renderer.addPoint(pointOptions);
+renderer.addSurface(surfaceOptions);
+
+// 相机变化或动画时重复渲染
+renderer.camera.beta += 0.25;
+renderer.render();
+
+// 指针事件里拾取
+const hit = renderer.hitTest(x, y);</pre>
+            </div>
+
+            <p><code>render()</code> 会先清空颜色与深度缓冲，再写入顶点、设置 uniform 并绘制。因此不需要调用方自己清屏，连续旋转也不会留下残影。</p>
+        </section>
+
+<section>
+            <h2 id="camera">相机与投影</h2>
+            <p>相机是球面坐标。默认参数如下，构造时通过 <code>camera</code> 覆盖；完整字段、轨道控制和自动取景配方见<a href="./index.html?doc=appearance#camera">相机、光照与贴图</a>。</p>
+
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>字段</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>projection</code></td><td><code>"perspective"</code></td><td><code>"perspective"</code> 或 <code>"orthographic"</code>。</td></tr>
+                        <tr><td><code>fov</code></td><td>50</td><td>透视投影的视场角，单位度。</td></tr>
+                        <tr><td><code>orthoSize</code></td><td>2.5</td><td>正交投影的视口半高，世界坐标单位；宽度按容器宽高比展开。</td></tr>
+                        <tr><td><code>near</code></td><td>0.1</td><td>近裁剪面。</td></tr>
+                        <tr><td><code>far</code></td><td>100</td><td>远裁剪面。</td></tr>
+                        <tr><td><code>center</code></td><td>[0, 0, 0]</td><td>相机注视点；柱体 demo 使用 <code>[0, 0.4, 0]</code>。</td></tr>
+                        <tr><td><code>distance</code></td><td>4.2</td><td>观察距离，世界坐标单位；正交投影主要影响视点位置。</td></tr>
+                        <tr><td><code>alpha</code></td><td>30</td><td>俯仰角，单位度；拖拽时可限制在约 ±80。</td></tr>
+                        <tr><td><code>beta</code></td><td>45</td><td>水平旋转角，单位度。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">camera.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">renderer.camera.alpha = 28;      // 俯仰
+renderer.camera.beta = 42;       // 旋转
+renderer.camera.distance = 4.8;  // 距离
+
+// 切换正交
+renderer.camera.projection = "orthographic";
+renderer.camera.orthoSize = 2.4;
+
+renderer.render();</pre>
+            </div>
+
+            <p>拖拽旋转与滚轮缩放的常见写法：</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">interaction.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">stage.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    renderer.camera.beta += event.movementX * 0.4;
+    renderer.camera.alpha = Math.max(-80,
+        Math.min(80, renderer.camera.alpha - event.movementY * 0.25));
+    renderer.render();
+});
+
+stage.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    renderer.camera.distance = Math.max(2.8,
+        Math.min(7.5, renderer.camera.distance + event.deltaY * 0.002));
+    renderer.render();
+}, { passive: false });</pre>
+            </div>
+        </section>
+
+<section>
+            <h2 id="light">光照与透明</h2>
+            <p>光照只影响三角形面（柱体、网格、曲面）。可以直接传数值，也可以使用对象形式：</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">light.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">// 推荐
+renderer.setLight({ ambient: 0.55, intensity: 0.65 });
+
+// 对象形式
+renderer.setLight({
+    ambient: { intensity: 0.55 },
+    main: { intensity: 0.65 }
+});</pre>
+            </div>
+
+            <p><code>ambient</code> 是环境光，<code>intensity</code> 是主光强度，<code>direction</code> 控制主光方向，<code>color</code> 给主光染色。片元着色器用顶点法线做双面漫反射，线和点跳过光照，直接输出顶点色。主光方向可调但没有阴影、点光与高光；公式、调参配方和能力边界见<a href="./index.html?doc=appearance#light">光照</a>。</p>
+
+            <p>每个图元都支持 <code>opacity</code>。颜色里的 alpha 会与 <code>opacity</code> 相乘后写入顶点色；渲染器启用 <code>SRC_ALPHA / ONE_MINUS_SRC_ALPHA</code> 混合。透明三角形当前不逐面排序，重叠的半透明曲面建议降低不透明度或拆分批次。</p>
+        </section>
+
+<section>
+            <h2 id="primitives">图元</h2>
+            <p>目前支持五种图元。所有图元都可以携带 <code>seriesIndex</code>、<code>dataIndex</code> 和 <code>userData</code>，拾取时会原样返回。</p>
+
+            <h3>addBox</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>字段</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>x / y / z</code></td><td>0</td><td>柱体底部中心的世界坐标。</td></tr>
+                        <tr><td><code>width</code></td><td>1</td><td>X 方向尺寸。</td></tr>
+                        <tr><td><code>height</code></td><td>1</td><td>Y 方向高度；<code>height &lt;= 0</code> 时不渲染。</td></tr>
+                        <tr><td><code>depth</code></td><td>1</td><td>Z 方向尺寸。</td></tr>
+                        <tr><td><code>color</code></td><td><code>#4a90d9</code></td><td>支持十六进制、<code>rgb()</code> / <code>rgba()</code> 与少量颜色名。</td></tr>
+                        <tr><td><code>opacity</code></td><td>1</td><td>与颜色 alpha 相乘；范围 0–1。</td></tr>
+                        <tr><td><code>seriesIndex / dataIndex</code></td><td>—</td><td>业务索引，参与拾取返回。</td></tr>
+                        <tr><td><code>userData</code></td><td>—</td><td>任意业务数据，原样返回。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>addPoint</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>字段</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>x / y / z</code></td><td>0</td><td>散点中心的世界坐标。</td></tr>
+                        <tr><td><code>size</code></td><td>10</td><td>逻辑像素直径，按 DPR 放大后写入 <code>gl_PointSize</code>。</td></tr>
+                        <tr><td><code>color</code></td><td><code>#ffffff</code></td><td>颜色格式与 <code>addBox</code> 相同。</td></tr>
+                        <tr><td><code>opacity</code></td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                        <tr><td><code>seriesIndex / dataIndex</code></td><td>—</td><td>业务索引，参与拾取返回。</td></tr>
+                        <tr><td><code>userData</code></td><td>—</td><td>任意业务数据，原样返回。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>addLine</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>字段</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>points</code></td><td>—</td><td>至少两个点；数组形式 <code>[x, y, z]</code> 或对象 <code>{ x, y, z }</code>。</td></tr>
+                        <tr><td><code>color</code></td><td><code>#4a90d9</code></td><td>默认线色。</td></tr>
+                        <tr><td><code>colors</code></td><td>—</td><td>与 <code>points</code> 一一对应的逐顶点颜色，优先级高于 <code>color</code>。</td></tr>
+                        <tr><td><code>opacity</code></td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>addMesh</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>字段</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>vertices</code></td><td>—</td><td>每 3 个顶点组成一个三角形。</td></tr>
+                        <tr><td><code>color</code></td><td><code>#4a90d9</code></td><td>默认面颜色。</td></tr>
+                        <tr><td><code>colors</code></td><td>—</td><td>与 <code>vertices</code> 一一对应的逐顶点颜色。</td></tr>
+                        <tr><td><code>normals</code></td><td>—</td><td>与 <code>vertices</code> 一一对应的法线；不传时按三角面计算。</td></tr>
+                        <tr><td><code>uvs</code></td><td>—</td><td>与 <code>vertices</code> 一一对应的 [u, v]；传 <code>texture</code> 时必须提供。</td></tr>
+                        <tr><td><code>texture</code></td><td>—</td><td>已加载的图片；UV 大于 1 时重复平铺。</td></tr>
+                        <tr><td><code>wireframe</code></td><td>false</td><td>额外绘制三角形边线。</td></tr>
+                        <tr><td><code>opacity</code></td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>addSurface</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>字段</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>x</code></td><td>—</td><td>X 轴网格坐标，至少两个。</td></tr>
+                        <tr><td><code>z</code></td><td>—</td><td>Z 轴网格坐标，至少两个。</td></tr>
+                        <tr><td><code>values</code></td><td>—</td><td><code>values[zIndex][xIndex]</code>，映射为 Y 轴高度。</td></tr>
+                        <tr><td><code>color</code></td><td><code>#4a90d9</code></td><td>字符串，或 <code>(x, y, z) =&gt; color</code> 的高度着色函数。</td></tr>
+                        <tr><td><code>colors</code></td><td>—</td><td>与 <code>values</code> 同形的逐顶点颜色，优先级最高。</td></tr>
+                        <tr><td><code>wireframe</code></td><td>false</td><td>额外绘制网格边线。</td></tr>
+                        <tr><td><code>opacity</code></td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p><code>size &lt;= 0</code> 的散点不会绘制，也不会参与拾取。散点片元使用 <code>gl_PointCoord</code> 裁成圆形。柱体、散点和三角网格参与 CPU 拾取；曲面以三角网格存储，同样可以被点中，折线不参与。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">primitives.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">renderer.addBox({
+    x: -1, y: 0, z: 0,
+    width: 0.8, height: 1.8, depth: 0.8,
+    color: "#4a90d9",
+    seriesIndex: 0, dataIndex: 0,
+    userData: { name: "A" }
+});
+
+renderer.addPoint({
+    x: -1, y: 2.1, z: 0,
+    size: 9,
+    color: "#f8fafc",
+    seriesIndex: 0, dataIndex: 1
+});
+
+renderer.addLine({
+    points: [[-2, 0, -2], [2, 0, -2]],
+    color: "rgba(148, 163, 184, 0.5)"
+});
+
+renderer.addSurface({
+    x: [-1, 0, 1],
+    z: [-1, 0, 1],
+    values: [[0, 0.4, 0], [0.4, 1, 0.4], [0, 0.4, 0]],
+    color: (x, y) => y > 0.6 ? "#f97316" : "#38bdf8"
+});</pre>
+            </div>
+        </section>
+</article>
