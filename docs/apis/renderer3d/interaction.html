@@ -23,6 +23,28 @@ console.log(p[0], p[1], p[2]);</pre>
         </section>
 
 <section>
+            <h2 id="orbit">轨道交互：attachControls</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>attachControls</code> / <code>detachControls</code></span></p>
+            <p>拖拽旋转、滚轮缩放、触摸手势不用自己写：<code>attachControls(options)</code> 内部接的就是 <code>vislite/orbit</code>，参数原样透传（<code>rotateSpeed</code>、<code>zoomSpeed</code>、<code>damping</code>、<code>pan</code>、<code>wheel</code>、<code>touch</code>、<code>minDistance</code> / <code>maxDistance</code>），也可以构造时用 <code>controls: true</code> 或 <code>controls: { … }</code> 一次接好。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">controls.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">// 默认不接管手势，要显式打开；damping 打开惯性阻尼
+renderer.attachControls({ damping: 0.12, wheel: true, touch: true });
+
+// 只想让用户看，不想让他拖
+renderer.detachControls();</pre>
+            </div>
+
+            <p>控制器只改相机的球面角度与距离（对外读到的仍是 <code>camera.alpha</code> / <code>beta</code> / <code>distance</code>），不碰你的场景数据；拖动过程中按需重绘。惯性阻尼默认关闭，打开后松手还会有短暂的收尾滑动，适合展示型页面，精确对位的编辑器建议保持关闭。想彻底接管手势就 <code>detachControls()</code>，之后系统不再监听事件。</p>
+        </section>
+
+<section>
             <h2 id="hit-test">拾取</h2>
             <p><code>hitTest(x, y)</code> 使用渲染后缓存的 CPU 投影做预筛，再对命中的柱体与三角网格逐三角形求交：投影后的三条边围成屏幕三角形，点击落在三角形内时按屏幕重心插值 NDC 深度，最后返回深度最小的图元。散点取屏幕圆心与半径做圆形命中。</p>
 
@@ -77,6 +99,82 @@ console.log(p[0], p[1], p[2]);</pre>
             <div class="callout">
                 <div class="callout-title">拾取范围</div>
                 <p>当前 CPU 拾取包含柱体、折线、散点和三角网格；<code>addSurface()</code> 生成的曲面在内部就是三角网格，同样参与拾取。折线按线段到指针的屏幕距离命中，返回 <code>segmentIndex</code>；散点按屏幕圆形命中，不参与三角面求交。拾取在指针抬起时执行，遍历的是当前场景图元，因此动画或 morph 后的顶点也按最新位置判断。</p>
+            </div>
+
+            <h2 id="raycast">raycast：精确射线拾取</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增</span></p>
+            <p><code>raycast(x, y)</code> 和 <code>hitTest()</code> 取的都是画布内像素坐标，区别在求解方式：<code>hitTest()</code> 用屏幕空间预筛加投影插值，快、够用；<code>raycast()</code> 把指针反投影成世界射线，三角面按真实射线求交（<code>vislite/pick</code> 的 <code>rayTriangle</code> / <code>segmentTriangle</code>），折线与散点按屏幕距离判断，所以斜视角、大三角形、被压缩的远景平面都不会误判。</p>
+
+            <table>
+                <thead><tr><th>图元</th><th><code>hitTest()</code></th><th><code>raycast()</code></th></tr></thead>
+                <tbody>
+                    <tr><td>柱体 / 网格 / 曲面</td><td>屏幕空间三角求交，返回 <code>vertexIndex</code></td><td>世界射线与三角面求交，返回精确 <code>point</code> / <code>vertexIndex</code></td></tr>
+                    <tr><td>折线</td><td>线段到指针的屏幕距离，返回 <code>segmentIndex</code></td><td>同样按屏幕距离，返回 <code>segmentIndex</code></td></tr>
+                    <tr><td>散点</td><td>屏幕圆命中，半径 <code>size / 2 + 2</code></td><td>同样按屏幕圆命中</td></tr>
+                </tbody>
+            </table>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">raycast.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">stage.addEventListener("pointerup", (event) => {
+    const rect = stage.getBoundingClientRect();
+    const hit = renderer.raycast(event.clientX - rect.left, event.clientY - rect.top);
+
+    // { seriesIndex, dataIndex, seriesType, kind, userData, point, segmentIndex,
+    //   vertexIndex, instanceIndex, instanceUserData, primitive }
+    console.log(hit &amp;&amp; hit.point);
+    console.log(hit &amp;&amp; hit.instanceIndex, hit &amp;&amp; hit.instanceUserData);
+});</pre>
+            </div>
+
+            <p>返回结构与 <code>hitTest()</code> 相同，都带世界坐标 <code>point</code>（命中点，三角面是精确交点，散点是圆心）、折线的 <code>segmentIndex</code> 和网格的 <code>vertexIndex</code>。<code>addInstances()</code> 烘焙出的图元还会带 <code>instanceIndex</code> 与实例自己的 <code>instanceUserData</code>，同一批实例里点中了哪一个不用再自己算。精度更高，代价是每次都要遍历三角面；交互频繁的场景可以先用 <code>hitTest()</code> 预筛，需要坐标时再对命中的图元做二次计算。</p>
+
+            <h2 id="highlight">悬停与选中高亮</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>setHighlight</code> 与 hover / select 系列</span></p>
+            <p>命中之后怎么变，由 <code>setHighlight()</code> 决定：<code>hover</code> 与 <code>select</code> 各配一份样式，写 <code>false</code> 就是命中后什么都不改。样式只在打包顶点时覆盖，不改写场景数据，所以 <code>begin()</code> 重建或切换示例都不会留下脏状态。</p>
+            <p><strong>不调用 <code>setHighlight()</code> 时，<code>hover()</code> / <code>select()</code> 只记录命中的是谁，不会自动变色或放大。</strong>这是刻意的分层：库负责“选中了谁”，颜色、描边、放大多少由业务决定。</p>
+
+            <p><code>getHover()</code> / <code>getSelect()</code> 返回当前图元本身；需要命中点、<code>instanceIndex</code>、<code>segmentIndex</code> 这些完整信息时，用 <code>getHoverHit()</code> / <code>getSelectHit()</code>。它们读取的是最近一次 hover / select 的缓存，不会重新拾取；<code>clearHover()</code> / <code>clearSelect()</code> 之后返回 <code>null</code>。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">highlight.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">// 图表：悬停提亮，选中换强调色并略放大
+renderer.setHighlight({
+    hover: { amount: 0.3 },
+    select: { color: "#ffd166", grow: 0.02 }
+});
+
+// 剖切 / 分子这类：命中部分半透明，让出后面的结构
+renderer.setHighlight({ hover: { opacity: 0.72 }, select: false });
+
+stage.addEventListener("pointermove", (event) => {
+    const rect = stage.getBoundingClientRect();
+    renderer.hover(event.clientX - rect.left, event.clientY - rect.top);
+});
+
+stage.addEventListener("pointerup", (event) => {
+    const rect = stage.getBoundingClientRect();
+    renderer.select(event.clientX - rect.left, event.clientY - rect.top);
+});</pre>
+            </div>
+
+            <p>glTF 这类带贴图的模型也吃同一套配置：贴图颜色会盖掉混色，所以对贴图图元改走<strong>乘系数</strong>——<code>amount</code> 表现为整体提亮 / 压暗，<code>color</code> 当颜色滤镜，<code>opacity</code>、<code>grow</code> 照常生效。</p>
+
+            <p>样式字段：<code>color</code>（直接改色）、<code>amount</code> + <code>toward</code>（朝白还是朝黑混色，默认 0.32 / 朝白）、<code>opacity</code>（命中后的透明度）、<code>grow</code>（以包围球中心按 <code>1 + grow</code> 放大）、<code>size</code>（散点半径 / 线宽增量）。</p>
+
+            <div class="callout">
+                <div class="callout-title">为什么默认不改</div>
+                <p>图表里颜色本身带语义，写实模型改色会破坏材质，剖切场景更适合半透明——所以库里没有内置「命中就变亮」的默认响应。示例库按场景各配了一套：柱状图提亮、桌面零件只放大、分子半透明、跑车完全不改，只留 tooltip。</p>
             </div>
         </section>
 </article>

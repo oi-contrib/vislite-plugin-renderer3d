@@ -37,7 +37,7 @@ eye.z = center.z + distance * cos(alpha) * cos(beta);</pre>
             </table>
         </div>
 
-        <p>相机字段是普通属性，改完不会自动重绘；下一次 <code>render()</code> 才会用新参数。内部只在 <code>renderer.render()</code>、<code>renderer.project()</code> 或直接调用 <code>camera.update()</code> 时重算矩阵。轨道控制、滚轮缩放、双击复位都不是内置行为，需要业务侧监听指针事件后改字段。</p>
+        <p>相机字段是普通属性，改完不会自动重绘；下一次 <code>render()</code> 才会用新参数。内部只在 <code>renderer.render()</code>、<code>renderer.project()</code> 或直接调用 <code>camera.update()</code> 时重算矩阵。轨道拖拽和滚轮缩放不用自己写，一行 <code>attachControls()</code> 接上 <code>vislite/orbit</code> 即可。</p>
 
         <div class="code-card">
             <div class="code-head">
@@ -46,45 +46,25 @@ eye.z = center.z + distance * cos(alpha) * cos(beta);</pre>
                 <span class="code-lang">JavaScript</span>
                 <button class="code-copy" type="button" data-copy>复制</button>
             </div>
-<pre tag="javascript">const camera = renderer.camera;
-const MIN_ALPHA = -85, MAX_ALPHA = 85;
-let dragging = false, lastX = 0, lastY = 0;
-
-stage.addEventListener("pointerdown", (event) => {
-    dragging = true;
-    lastX = event.clientX;
-    lastY = event.clientY;
-    stage.setPointerCapture(event.pointerId);
+<pre tag="javascript">// 拖拽旋转、滚轮缩放、触摸手势都交给 vislite/orbit
+renderer.attachControls({
+    minDistance: 1.2,
+    maxDistance: 24,
+    damping: 0     // 默认关闭惯性；0.1 起有明显"滑"的余味
 });
 
+// 只在拖动时重绘：orbitControl 改的是相机字段，画一帧就能看到
 stage.addEventListener("pointermove", (event) => {
-    if (!dragging) return;
-    const dx = event.clientX - lastX;
-    const dy = event.clientY - lastY;
-    lastX = event.clientX;
-    lastY = event.clientY;
-
-    camera.beta += dx * 0.35;
-    camera.alpha = Math.max(MIN_ALPHA,
-        Math.min(MAX_ALPHA, camera.alpha - dy * 0.3));
-    renderer.render();
+    if (event.buttons) renderer.render();
 });
 
-stage.addEventListener("pointerup", (event) => {
-    dragging = false;
-    stage.releasePointerCapture(event.pointerId);
-});
-
-stage.addEventListener("wheel", (event) => {
-    event.preventDefault();
-    camera.distance = Math.max(1.2,
-        Math.min(24, camera.distance + event.deltaY * 0.002));
-    renderer.render();
-}, { passive: false });</pre>
+// 换成自己的手势实现时可以卸掉
+// renderer.detachControls();</pre>
         </div>
 
-        <h3 id="camera-fit">自动取景：根据包围盒算 distance</h3>
-        <p>没有 <code>fitView()</code> 之类的内置方法；取景就是把 <code>center</code> 放到包围盒中心，再按视场角算一个足够大的 <code>distance</code>。半径 <code>r</code> 需要同时覆盖垂直和水平视场，下面的写法对高窄容器也成立：</p>
+        <h3 id="camera-fit">自动取景</h3>
+        <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>fitView</code></span></p>
+        <p><code>renderer.fitView(padding)</code> 一次性把相机摆到刚好装下全部图元的位置：它读场景包围盒，把中心写进 <code>center</code>，再按当前投影算 <code>distance</code> 或 <code>orthoSize</code>，<code>padding</code> 默认 1.2，留出一点边距。加完图元调一次就够，不需要自己算视场角。</p>
         <div class="code-card">
             <div class="code-head">
                 <span class="code-dots"><i></i><i></i><i></i></span>
@@ -92,7 +72,21 @@ stage.addEventListener("wheel", (event) => {
                 <span class="code-lang">JavaScript</span>
                 <button class="code-copy" type="button" data-copy>复制</button>
             </div>
-<pre tag="javascript">function fitView(renderer, bounds, padding = 1.2) {
+<pre tag="javascript">renderer.begin()
+    .addBox({ x: -1, y: 0, z: 0, width: 1, height: 1.6, depth: 1 })
+    .addBox({ x: 1.4, y: 0, z: 0.6, width: 1, height: 2.4, depth: 1 })
+    .fitView(1.3)
+    .render();</pre>
+        </div>
+        <p>想把某个子集单独框住，就先算自己的包围盒再手动摆位，公式没有变：中心放到包围盒中心，再用视场角估一个够大的 <code>distance</code>，半径 <code>r</code> 要同时覆盖垂直与水平视场，下面这份写法对高窄容器也成立。</p>
+        <div class="code-card">
+            <div class="code-head">
+                <span class="code-dots"><i></i><i></i><i></i></span>
+                <span class="code-file">fit-bounds.js</span>
+                <span class="code-lang">JavaScript</span>
+                <button class="code-copy" type="button" data-copy>复制</button>
+            </div>
+<pre tag="javascript">function fitBounds(renderer, bounds, padding = 1.2) {
     const { min, max } = bounds;
     const center = [
         (min[0] + max[0]) / 2,
@@ -123,6 +117,7 @@ stage.addEventListener("wheel", (event) => {
         <p><code>renderer.project(x, y, z)</code> 返回 <code>[screenX, screenY, ndcDepth]</code>，可以直接拿来放 DOM 标签；反过来的拾取用 <code>renderer.hitTest(offsetX, offsetY)</code>。两者使用同一套 MVP，正交和透视都一致。</p>
 
         <h3 id="camera-members">相机高级成员</h3>
+        <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">变更：相机改由 <code>vislite/camera</code> 的 <code>OrbitCamera</code> 驱动，字段与下列成员保持不变</span></p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>成员</th><th>返回</th><th>用途</th></tr></thead>
@@ -165,6 +160,7 @@ if (hit) console.log(hit.primitive, hit.point);</pre>
 <pre tag="javascript">color = baseColor * (ambient + (1 - ambient) * abs(normal · normalize(light)) * intensity * lightColor);</pre>
         </div>
         <p><code>abs()</code> 表示双面受光：网格绕序相反、或者相机看到背面时不会整块发黑，这一点和“背光面一定黑”的传统单面光照不同。环境光抬高整体亮度，主光负责面的明暗差；两者都没有范围限制，传大于 1 的值会过曝，传负数会反向压暗。</p>
+        <p><strong>有法线就会被光照，别自己再压一遍。</strong><code>addGeometry</code> 用的是 vislite 几何自带的面法线，<code>addSurface</code> 会先用中心差分求切线再叉乘出法线，两者都进上面这条公式。所以「顶点色按海拔取」是在表达数据，而「再按坡向、或按 <code>normal·light</code> 把颜色压暗」就是把光照写了两遍：明暗被乘两次，坡面会发灰、发脏。要更亮更暗就调 <code>setLight()</code>，要换配色就改顶点色。</p>
 
         <div class="table-wrap">
             <table class="api-table api-options">
@@ -207,7 +203,7 @@ renderer.render();</pre>
 
         <div class="callout">
             <div class="callout-title">光照边界</div>
-            <p>只有三角形面参与光照：柱体、网格、曲面、贴图三角形都会算；<strong>折线和散点直接输出顶点色，完全不受 <code>setLight()</code> 影响</strong>。没有阴影、没有点光/聚光、没有高光、没有逐物体光照；需要这些效果时，应在顶点色或贴图上预先画好，而不是继续调 <code>ambient</code>。</p>
+            <p>只有三角形面参与光照：柱体、网格、曲面、贴图三角形都会算；<strong>折线和散点直接输出顶点色，完全不受 <code>setLight()</code> 影响</strong>。光源模型仍然只有“环境光 + 一个主光”，没有点光/聚光、没有高光、没有逐物体光照；需要这些效果时，应在顶点色或贴图上预先画好，而不是继续调 <code>ambient</code>。平面投影阴影要单独 <code>setShadow()</code> 打开（见<a href="./index.html?doc=rendering#shadow">平面阴影</a>），它不是光照的一部分。</p>
             <p>贴图三角形同样按上面的公式乘漫反射，所以贴图发灰时先看 <code>light</code>，再看图片本身；颜色、贴图和光照是三次相乘，任何一项偏暗都会叠在一起。</p>
         </div>
     </section>

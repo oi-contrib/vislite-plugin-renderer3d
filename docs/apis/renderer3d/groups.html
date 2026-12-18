@@ -1,0 +1,106 @@
+<article class="doc-article" data-doc="groups">
+    <h1 id="groups">分组与枢轴</h1>
+    <p class="lead">一个图元只能绕自己的世界原点旋转。做机械臂、舱门、车轮、机器人头部这类“绕某个关节转”的结构时，先建一个 <code>Group3D</code>，把关节位置作为分组原点，再把零件按相对关节的本地坐标放进去。之后修改分组旋转，整组零件会绕枢轴一起动。</p>
+    <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>addGroup</code></span></p>
+
+    <h2 id="addGroup">addGroup：建一个可复用的枢轴</h2>
+    <p><code>renderer.addGroup(options)</code> 返回一个分组句柄。它本身不产生 draw call，也不复制几何，只是给组内图元挂一层统一的变换。</p>
+
+    <div class="table-wrap">
+        <table class="api-table api-options">
+            <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+            <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+            <tbody>
+                <tr><td><code>position</code></td><td>number[]</td><td>[0, 0, 0]</td><td><strong>枢轴位置</strong>，也是组内本地坐标的原点。</td></tr>
+                <tr><td><code>rotation</code></td><td>number[]</td><td>[0, 0, 0]</td><td>绕枢轴的旋转角度，按 X → Y → Z 叠加。</td></tr>
+                <tr><td><code>scale</code></td><td>number | number[]</td><td>1</td><td>整组缩放；也会以枢轴为基准。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h2 id="methods">分组方法</h2>
+    <div class="table-wrap">
+        <table class="api-table api-methods">
+            <colgroup><col class="col-method"><col class="col-return"><col></colgroup>
+            <thead><tr><th>方法</th><th>返回</th><th>说明</th></tr></thead>
+            <tbody>
+                <tr><td><code>addBox(options)</code></td><td>柱体图元</td><td rowspan="7">参数与 <code>renderer.add*</code> 完全一致，但坐标是<strong>相对枢轴</strong>的本地坐标。返回图元句柄，可继续 <code>renderer.update()</code> 或 <code>group.remove()</code>。</td></tr>
+                <tr><td><code>addPoint(options)</code></td><td>散点图元</td></tr>
+                <tr><td><code>addLine(options)</code></td><td>折线图元</td></tr>
+                <tr><td><code>addMesh(options)</code></td><td>网格图元</td></tr>
+                <tr><td><code>addSurface(options)</code></td><td>曲面图元</td></tr>
+                <tr><td><code>addGeometry(source, options?)</code></td><td>网格图元</td></tr>
+                <tr><td><code>addInstances(source, list, options?)</code></td><td>实例网格</td></tr>
+                <tr><td><code>addGroup(options?)</code></td><td>子分组</td><td>嵌套分组，子分组的 <code>position</code> 相对父分组。父子变换会自动复合。</td></tr>
+                <tr><td><code>setTransform(transform)</code></td><td>this</td><td>合并修改 <code>position / rotation / scale</code>；没传的字段保持原值。</td></tr>
+                <tr><td><code>setPosition(position)</code></td><td>this</td><td>只改枢轴位置。</td></tr>
+                <tr><td><code>setRotation(rotation)</code></td><td>this</td><td>只改分组旋转。</td></tr>
+                <tr><td><code>setScale(scale)</code></td><td>this</td><td>只改分组缩放。</td></tr>
+                <tr><td><code>remove(primitive)</code></td><td>this</td><td>从分组和场景里同时移除一个子图元。</td></tr>
+                <tr><td><code>clear()</code></td><td>this</td><td>移除组内全部子图元和子分组，分组本身仍可继续添加。</td></tr>
+                <tr><td><code>destroy()</code></td><td>this</td><td>清空并从父分组摘除；之后不能再添加。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h2 id="example">例：以肩为枢轴摆动手臂</h2>
+    <p>肩关节在 <code>[-0.5, 1.48, 0]</code>。分组直接放在肩上，手臂和手只写相对肩的偏移：手臂中心是 <code>[-0.12, -0.34, 0]</code>，手是 <code>[-0.24, -0.71, 0.02]</code>。这样 <code>setRotation()</code> 才会绕肩转，而不是绕世界原点甩出去。</p>
+
+    <div class="code-card">
+        <div class="code-head">
+            <span class="code-dots"><i></i><i></i><i></i></span>
+            <span class="code-file">arm-group.js</span>
+            <span class="code-lang">JavaScript</span>
+            <button class="code-copy" type="button" data-copy>复制</button>
+        </div>
+<pre tag="javascript">import geometry from "vislite/geometry";
+
+const arm = renderer.addGroup({ position: [-0.5, 1.48, 0] });
+
+arm.addGeometry(geometry.capsule(0.13, 0.74, 8, 16), {
+    position: [-0.12, -0.34, 0],
+    rotation: [0, 0, -12],
+    color: "#f4f1e8",
+    userData: { name: "左臂" }
+});
+
+arm.addGeometry(geometry.sphere(0.15, 18, 12), {
+    position: [-0.24, -0.71, 0.02],
+    color: "#e8a51e",
+    userData: { name: "左手" }
+});
+
+// 摆臂：整组绕肩转，手臂和手保持相对位置
+arm.setRotation([0, 0, -38]);
+renderer.render();</pre>
+    </div>
+
+    <div class="callout">
+        <div class="callout-title">坐标怎么算</div>
+        <p>组内坐标 = 世界坐标 − 枢轴坐标。不要把已经带世界 <code>position</code> 的几何直接塞进分组，否则它会再被枢轴平移一次。</p>
+        <p><code>addGeometry()</code> 的本地 <code>position / rotation / scale</code> 会先烘焙进顶点，再由分组变换统一接管；<code>addBox()</code>、<code>addPoint()</code> 会把 <code>x / y / z</code> 并进分组变换，避免双位移。两条路径最终都走同一个图元 <code>transform</code>。</p>
+    </div>
+
+    <h2 id="nested">嵌套分组</h2>
+    <p>机械臂的“肩 → 肘 → 腕”适合嵌套：肩分组控制大臂，肘分组放在大臂末端，腕分组再挂在肘上。子分组的 <code>position</code> 相对父分组，父级旋转会自动传递到整条链。</p>
+
+<pre tag="javascript">const shoulder = renderer.addGroup({ position: [0.5, 1.48, 0] });
+const elbow = shoulder.addGroup({ position: [0.12, -0.68, 0] });
+
+elbow.addGeometry(geometry.capsule(0.1, 0.62, 8, 16), {
+    position: [0, -0.31, 0],
+    color: "#f4f1e8"
+});
+
+shoulder.setRotation([0, 0, 24]);  // 大臂抬起，肘和腕一起跟着走
+elbow.setRotation([0, 0, -46]);    // 小臂再单独弯一次</pre>
+
+    <h2 id="boundaries">边界与注意点</h2>
+    <ul>
+        <li>分组不合并几何，也不减少 draw call；它的价值是让关节变换可复用、可读。</li>
+        <li>包围盒、拾取、高亮和阴影都会读分组后的图元 <code>transform</code>，点到的位置和看到的位置一致。</li>
+        <li>组内图元仍然可以用 <code>renderer.update()</code> 改颜色、贴图、透明度；但不要再改它的 <code>transform</code> 或柱体 <code>x / y / z</code>，下一次分组刷新会覆盖。</li>
+        <li><code>renderer.begin()</code> 清空场景后，旧分组的子图元已经失效；分组会在下一次刷新时丢掉这些句柄。要复用就重新添加子图元，或直接新建分组。</li>
+        <li>非等比缩放与旋转复合会产生剪切；嵌套分组内部会保留完整 4×4 矩阵，因此父级非等比缩放 + 子级旋转不会被压扁成错误的 TRS。单个图元的 <code>transform</code> 仍然优先使用简单的 <code>position / rotation / scale</code>。</li>
+    </ul>
+</article>

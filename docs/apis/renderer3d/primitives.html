@@ -1,6 +1,7 @@
 <article class="doc-article" data-doc="primitives">
     <h1 id="primitives">图元方法</h1>
     <p class="lead">这一页回答“这个方法是做什么的、传什么参数”。所有方法都直接往当前场景追加图元，返回 <code>this</code>，可以连续链式调用；参数表里只列会影响绘制结果的字段。添加之后的修改、删除和图元句柄见<a href="./index.html?doc=editing">更新、删除与场景管理</a>，贴图完整流程见<a href="./index.html?doc=appearance#texture">相机、光照与贴图</a>。</p>
+    <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">所有 <code>add*</code> 支持统一的 <code>transform</code> 摆位</span></p>
 
             <h2 id="addBox">addBox：添加柱体</h2>
             <p>用于柱状图、楼层、设备块等有明确底面和高度的体块；底面中心由 <code>x / y / z</code> 决定，高度沿 Y 轴向上。</p>
@@ -101,6 +102,137 @@
                 </table>
 
             </div>
+
+            <h2 id="addGeometry">addGeometry：吃 vislite/geometry 的几何</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增</span></p>
+            <p>几何只由 <code>vislite/geometry</code> 生成，渲染器不重复造一套：<code>addGeometry(geometry, options)</code> 接住 <code>box / sphere / plane / torus / cylinder / cone / capsule / ring / tube / lathe / torusKnot / heightmap</code> 的返回值（<code>{ position, normal, uv, index }</code>），把索引展开成三角面后追加进场景。</p>
+
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>position / rotation / scale</code></td><td>number[] | number</td><td>—</td><td>就是图元的 <code>transform</code>，规则见下面的 transform 小节。</td></tr>
+                        <tr><td><code>color</code></td><td>string</td><td>#4a90d9</td><td>整体颜色；传 <code>texture</code> 时默认白色，与纹理相乘。</td></tr>
+                        <tr><td><code>texture</code></td><td>TexImageSource</td><td>—</td><td>使用几何自带的 uv 采样。</td></tr>
+                        <tr><td><code>wireframe</code></td><td>boolean</td><td>false</td><td>额外绘制三角形边线。</td></tr>
+                        <tr><td><code>opacity</code></td><td>number</td><td>1</td><td>与颜色 alpha 相乘。</td></tr>
+                        <tr><td><code>seriesIndex / dataIndex / userData</code></td><td>any</td><td>—</td><td>业务索引与附加数据。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <pre tag="javascript">import geometry from "vislite/geometry";
+
+renderer.begin()
+    .addGeometry(geometry.torusKnot(1, 0.24), { rotation: [0, 20, 0], color: "#6c5ce7" })
+    .addGeometry(geometry.lathe([[0, 0], [0.9, 0.14], [0.56, 1.1]], 48), {
+        position: [2.6, 0, 0],
+        color: "#e2ac58"
+    })
+    .render();</pre>
+
+            <h2 id="addInstances">addInstances：同一份几何批量铺</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增</span></p>
+            <p>林海、塔群、护栏这类“同一个模型摆很多份”的场景用 <code>addInstances(geometry, list, options)</code>：实例只带变换与颜色，加入时展开进同一个批次，一次 draw call 画完，比循环 <code>addGeometry</code> 省下大量顶点上传与绘制调用。</p>
+
+            <pre tag="javascript">const tree = geometry.cone(0.22, 1, 7);   // 低面数就够，靠数量取胜
+
+const forest = [];
+for (let i = 0; i &lt; 240; i++) {
+    forest.push({
+        position: [(i % 20 - 10) * 0.9, 0, (Math.floor(i / 20) - 6) * 0.9],
+        rotation: [0, (i * 37) % 360, 0],
+        scale: 0.7 + ((i * 13) % 9) / 10,
+        color: i % 3 ? "#2f8f5b" : "#3aa76d"
+    });
+}
+
+renderer.addInstances(tree, forest, { seriesIndex: 0 });</pre>
+
+            <p><code>list</code> 每项支持 <code>position / rotation / scale / color / userData</code>，实例自带 <code>color</code> 时覆盖 <code>options.color</code>。整批实例仍然只提交一次 draw call，但命中结果会带 <code>instanceIndex</code> 与该实例的 <code>instanceUserData</code>，可以直接知道点中了哪一棵树、哪一块砖。需要按部件继续细分时，把部件信息写进每个实例的 <code>userData</code>。</p>
+
+            <h2 id="transform">transform：摆位、旋转与缩放</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增</span></p>
+            <p>拼装汽车、家具、设备这类多零件模型时，不必再手算每个顶点该落在哪里：给图元加一个 <code>transform</code>，渲染、拾取、包围盒、自动取景和阴影都会用变换后的位置。它和 <code>x / y / z</code> 不冲突——先按原字段生成几何，再整体变换。</p>
+
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>字段</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>position</code></td><td>number[]</td><td>[0, 0, 0]</td><td>平移量，世界坐标。</td></tr>
+                        <tr><td><code>rotation</code></td><td>number[]</td><td>[0, 0, 0]</td><td>绕 x / y / z 的旋转<strong>角度</strong>（不是弧度），按 X → Y → Z 顺序叠加。</td></tr>
+                        <tr><td><code>scale</code></td><td>number | number[]</td><td>1</td><td>单个数等比缩放，数组按三轴分别缩放。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>变换顺序是<strong>先缩放、再旋转、最后平移</strong>，作用在已经生成好的顶点上，因此缩放与旋转都以<strong>世界原点</strong>为基准。给 <code>addGeometry()</code> / <code>addInstances()</code> 用 <code>vislite/geometry</code> 生成的几何最顺手——这些几何本身以原点为中心，<code>position</code> 就是它最终的中心点。<code>addBox</code>、<code>addSurface</code> 这类顶点已经落在世界坐标里的图元，尺寸仍然用 <code>width / height / depth</code> 或 <code>values</code> 控制，<code>scale</code> 只适合对“已经摆好的一整块”做整体放大缩小。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">transform.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">import geometry from "vislite/geometry";
+
+// 轮子：圆柱轴向是 y，转到 90° 变成“侧面着地”
+const wheel = geometry.cylinder(0.26, 0.26, 0.16, 20);
+
+[[-0.62, 0.26, 0.9], [0.62, 0.26, 0.9], [-0.62, 0.26, -0.9], [0.62, 0.26, -0.9]]
+    .forEach((position) =&gt; {
+        renderer.addGeometry(wheel, {
+            position,
+            rotation: [0, 0, 90],
+            color: "#1f2430"
+        });
+    });
+
+// 车身：直接改尺寸，再整体抬起来
+renderer.addBox({
+    width: 1.7, height: 0.42, depth: 3.2,
+    color: "#c0392b",
+    transform: { position: [0, 0.46, 0] }
+});</pre>
+            </div>
+
+            <p><code>update(primitive, { transform })</code> 可以只换变换，动画里做旋转、落地弹跳都不用重建图元；<code>addInstances()</code> 的 <code>list</code> 里每项也支持同一组字段。</p>
+
+            <h2 id="labels">addLabel：文字标签</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>addLabel</code> / <code>clearLabels</code></span></p>
+            <p>在三维坐标处挂一个 DOM 文字标签，始终正对屏幕（billboard），跟随相机自动换算屏幕位置，适合标高、设备名、读数这类“必须清晰可读”的标注。它不参与拾取，也不进 WebGL 批次。</p>
+
+            <div class="table-wrap">
+                <table class="api-table api-options">
+                    <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
+                    <thead><tr><th>参数</th><th>类型</th><th>默认</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>text</code></td><td>string</td><td>—</td><td>第一个入参，标签文字。</td></tr>
+                        <tr><td><code>x / y / z</code></td><td>number</td><td>0</td><td>标签锚点的世界坐标。</td></tr>
+                        <tr><td><code>color</code></td><td>string</td><td>#e5eaf2</td><td>文字颜色。</td></tr>
+                        <tr><td><code>fontSize</code></td><td>number</td><td>12</td><td>字号，逻辑像素。</td></tr>
+                        <tr><td><code>background</code></td><td>string</td><td>transparent</td><td>标签底色；不传时靠文字阴影保证可读性。</td></tr>
+                        <tr><td><code>offset</code></td><td>number[]</td><td>[0, 0]</td><td>屏幕像素偏移，用来避开图元本体。</td></tr>
+                        <tr><td><code>clip</code></td><td>boolean</td><td>true</td><td>锚点跑到相机背后或视口外时隐藏标签。</td></tr>
+                        <tr><td><code>userData</code></td><td>any</td><td>—</td><td>附加数据，配合自己的点击处理使用。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <pre tag="javascript">renderer.addLabel("1 号机柜 · 42U", {
+    x: -1.2, y: 2.4, z: 0,
+    color: "#e7edf5",
+    background: "rgba(15, 20, 32, .72)",
+    offset: [0, -14]
+});
+
+// 换场景时一起清掉
+renderer.clearLabels();</pre>
+
+            <p><code>begin()</code> 会连同坐标轴标签一起清掉；只想丢掉文字标签、保留图元时，单独调用 <code>clearLabels()</code>。</p>
 
             <p>每个 <code>add</code> 都会往 <code>scene.primitives</code> 追加一个图元。创建后读 <code>renderer.lastPrimitive</code> 保存句柄，再用 <code>update()</code> 或 <code>remove()</code> 编辑；不要为了改一条数据反复调用 <code>begin()</code>。具体字段和动画示例见<a href="./index.html?doc=editing">更新、删除与场景管理</a>。</p>
         </article>

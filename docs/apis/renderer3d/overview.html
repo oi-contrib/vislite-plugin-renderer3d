@@ -23,9 +23,13 @@
                     <span class="code-lang">Shell</span>
                     <button class="code-copy" type="button" data-copy>复制</button>
                 </div>
-<pre tag="shell">npm install vislite@2
+<pre tag="shell">npm install vislite@^2.1.0-alpha.0
 npm install @vislite/renderer3d</pre>
             </div>
+
+            <p>0.2.0 起要求 <code>vislite ^2.1.0-alpha.0</code>：相机改为调用核心的 <code>Matrix4.ortho</code> 与无分配变换，批次复用顶点数组。旧数据格式与全部 API 保持不变，升级只需要跟着更新核心版本。</p>
+
+            <p><strong>安装提示：</strong>当前 npm <code>latest</code> 仍是 <code>@vislite/renderer3d@0.1.0</code> / <code>vislite@2.0.0</code>；上面的 0.2.0 / 2.1.0 是仓库开发版本，正式发布后再按这条命令安装。</p>
 
             <p>包内提供 UMD、ESM 与压缩产物。直接引用 ESM 时：</p>
 

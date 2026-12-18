@@ -58,4 +58,6 @@ function frame(now) {
 requestAnimationFrame(frame);</pre>
             </div>
             <p>当前播放节点 <code>translation / rotation / scale / weights</code>，线性旋转按四元数球面插值，<code>CUBICSPLINE</code> 使用关键帧切线与 Hermite 插值。蒙皮支持 glTF 的 <code>JOINTS_0 / WEIGHTS_0</code> 与 <code>JOINTS_1 / WEIGHTS_1</code> 两组关节，共 8 个权重；关节节点动画会带动蒙皮网格。morph target 支持 <code>POSITION / NORMAL</code> 增量、mesh / node weights 和 <code>weights</code> 通道，静态与动画预览都会按权重混合；<code>KHR_animation_pointer</code> 支持映射到节点的 <code>translation / rotation / scale / weights</code>；材质和贴图指针仍不处理。控制器每帧在 CPU 重建图元并计算蒙皮矩阵，适合文档和中小模型；超大骨骼场景后续应走 GPU 蒙皮。</p>
+
+            <p>从数据检查、播放循环到卡顿排查的完整流程，见教程 <a href="./index.html?doc=skinning">骨骼动画：让模型真正动起来</a>。</p>
         </article>

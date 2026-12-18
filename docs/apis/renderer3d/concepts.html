@@ -81,7 +81,7 @@ renderer.camera.orthoSize = 2.4;
 renderer.render();</pre>
             </div>
 
-            <p>拖拽旋转与滚轮缩放的常见写法：</p>
+            <p>拖拽旋转与滚轮缩放：一行 <code>attachControls()</code> 接上 <code>vislite/orbit</code>，不用自己监听指针事件（0.2.0 新增）。</p>
 
             <div class="code-card">
                 <div class="code-head">
@@ -90,20 +90,21 @@ renderer.render();</pre>
                     <span class="code-lang">JavaScript</span>
                     <button class="code-copy" type="button" data-copy>复制</button>
                 </div>
-<pre tag="javascript">stage.addEventListener("pointermove", (event) => {
-    if (!dragging) return;
-    renderer.camera.beta += event.movementX * 0.4;
-    renderer.camera.alpha = Math.max(-80,
-        Math.min(80, renderer.camera.alpha - event.movementY * 0.25));
-    renderer.render();
+<pre tag="javascript">// 构造时也能直接给：new Renderer3D(el, { controls: true })
+renderer.attachControls({
+    rotateSpeed: 1,
+    zoomSpeed: 1,
+    minDistance: 2.8,
+    maxDistance: 7.5
 });
 
-stage.addEventListener("wheel", (event) => {
-    event.preventDefault();
-    renderer.camera.distance = Math.max(2.8,
-        Math.min(7.5, renderer.camera.distance + event.deltaY * 0.002));
-    renderer.render();
-}, { passive: false });</pre>
+// 手势在 pointermove 里改相机，示意重绘节奏
+stage.addEventListener("pointermove", (event) => {
+    if (event.buttons) renderer.render();
+});
+
+// 需要暂停/卸掉时
+renderer.detachControls();</pre>
             </div>
         </section>
 
@@ -128,9 +129,9 @@ renderer.setLight({
 });</pre>
             </div>
 
-            <p><code>ambient</code> 是环境光，<code>intensity</code> 是主光强度，<code>direction</code> 控制主光方向，<code>color</code> 给主光染色。片元着色器用顶点法线做双面漫反射，线和点跳过光照，直接输出顶点色。主光方向可调但没有阴影、点光与高光；公式、调参配方和能力边界见<a href="./index.html?doc=appearance#light">光照</a>。</p>
+            <p><code>ambient</code> 是环境光，<code>intensity</code> 是主光强度，<code>direction</code> 控制主光方向，<code>color</code> 给主光染色。片元着色器用顶点法线做双面漫反射，线和点跳过光照，直接输出顶点色。主光方向可调，没有点光与高光；需要“东西站在地上”的效果时用 <code>setShadow()</code> 的平面投影阴影（0.2.0），它不是阴影贴图。公式、调参配方和能力边界见<a href="./index.html?doc=appearance#light">光照</a>。</p>
 
-            <p>每个图元都支持 <code>opacity</code>。颜色里的 alpha 会与 <code>opacity</code> 相乘后写入顶点色；渲染器启用 <code>SRC_ALPHA / ONE_MINUS_SRC_ALPHA</code> 混合。透明三角形当前不逐面排序，重叠的半透明曲面建议降低不透明度或拆分批次。</p>
+            <p>每个图元都支持 <code>opacity</code>。颜色里的 alpha 会与 <code>opacity</code> 相乘后写入顶点色；渲染器启用 <code>SRC_ALPHA / ONE_MINUS_SRC_ALPHA</code> 混合。0.2.0 起半透明批次按图元到相机的距离从远到近排序，互相穿插的大曲面仍可能算错先后，重叠的半透明曲面建议降低不透明度或拆分批次。</p>
         </section>
 
 <section>

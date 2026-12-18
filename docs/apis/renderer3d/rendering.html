@@ -64,6 +64,7 @@ renderer.begin()
 
 <section>
             <h2 id="alpha">透明与材质</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增半透明排序</span></p>
             <p>颜色支持 <code>#rgb</code>、<code>#rgba</code>、<code>#rrggbb</code>、<code>#rrggbbaa</code>、<code>rgb()</code>、<code>rgba()</code>。图元级 <code>opacity</code> 会与颜色自带 alpha 相乘，再写入 <code>aColor.a</code>。</p>
 
             <div class="code-card">
@@ -90,7 +91,62 @@ renderer.begin()
     .render();</pre>
             </div>
 
-            <p>透明混合使用 <code>SRC_ALPHA / ONE_MINUS_SRC_ALPHA</code>。当前按图元添加顺序绘制，没有对透明三角形做逐面排序；多层透明曲面或透明柱体重叠时，建议降低不透明度、拆分批次，或在图表层先做深度排序。</p>
+            <p>透明混合使用 <code>SRC_ALPHA / ONE_MINUS_SRC_ALPHA</code>。半透明图元会按包围球中心到相机的距离<strong>从远到近</strong>绘制，多层透明曲面或透明柱体重叠时不会再随机翻转前后关系。同一图元内部的三角面仍按顶点顺序绘制，玻璃、烟雾这类需要严格逐面排序的场景，继续建议降低不透明度或拆成多个批次。</p>
+        </section>
+
+<section>
+            <h2 id="line-width">宽线</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>line.width</code></span></p>
+            <p>WebGL 的 <code>gl.LINES</code> 只能画 1px 线，所以 <code>addLine({ width })</code> 大于 1 时会按屏幕法线把折线展开成带状三角，绘制时走三角形批次，<code>width</code> 是逻辑像素宽度，已乘 DPR。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">line-width.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">renderer.begin()
+    .addLine({
+        points: [[-2, 0, 0], [0, 0.8, 0], [2, 0, 0]],
+        colors: ["#38bdf8", "#818cf8", "#f472b6"],
+        width: 4
+    })
+    .render();</pre>
+            </div>
+
+            <p>宽度不大于 1 时仍走原来的线批次，顶点数与拾取行为都不变；宽度大于 1 的折线按带宽的带状三角参与拾取，命中更宽容，不会出现“看得见但点不中”的细线问题。</p>
+
+            <h2 id="fog">雾</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>setFog</code></span></p>
+            <p><code>setFog({ color, near, far })</code> 按视空间深度把片元朝雾色混合：<code>near</code> 之前完全不混，<code>far</code> 之后全变雾色，中间线性过渡。传 <code>null</code> 关闭。它适合机房、林海这类“远处要退到背景里”的场景，也能掩盖包围盒边缘。</p>
+
+            <pre tag="javascript">renderer.setFog({ color: "#0f1420", near: 6, far: 14 });
+
+// 关闭
+renderer.setFog(null);</pre>
+
+            <h2 id="shadow">平面阴影</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>setShadow</code></span></p>
+            <p><code>setShadow({ plane, opacity, color })</code> 把每个图元的包围盒沿主光方向压到 <code>plane</code>（默认 <code>0</code>，即 y = 0 地面），取凸包后按半透明深色绘制。它不改变图元本身，也不参与拾取，只是给场景补一层“落地感”。</p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="code-dots"><i></i><i></i><i></i></span>
+                    <span class="code-file">shadow.js</span>
+                    <span class="code-lang">JavaScript</span>
+                    <button class="code-copy" type="button" data-copy>复制</button>
+                </div>
+<pre tag="javascript">renderer.setShadow({ plane: 0, opacity: 0.2, color: "#000000" });</pre>
+            </div>
+
+            <h2 id="cull">视锥剔除</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>cull</code> 构造参数</span></p>
+            <p>默认关闭。打开后每帧按包围球与当前投影做保守剔除，屏幕外的图元不再打包进顶点缓冲；实例数量上千的场景收益最明显，图元很少时可以直接不传。</p>
+
+            <pre tag="javascript">const renderer = new Renderer3D(stage, { cull: true });</pre>
+
+            <p>剔除只在渲染阶段生效，<code>scene.primitives</code>、<code>hitTest()</code>、<code>raycast()</code> 看到的仍是完整场景，不会因为屏幕外就丢数据。</p>
         </section>
 
 <section>

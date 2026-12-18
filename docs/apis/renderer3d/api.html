@@ -1,12 +1,13 @@
 <article class="doc-article" data-doc="api">
 <h1 id="api">总览</h1>
-<p>本页是 API 总览：先看构造与相机，再用成员索引跳到具体子页。<code>add</code> 与 <code>update</code> / <code>remove</code> 等链式方法返回 <code>this</code>，<code>addAnimatedModel()</code> 返回动画控制器，<code>lastPrimitive</code> / <code>getPrimitive()</code> 返回图元，<code>project()</code> 与 <code>hitTest()</code> 返回计算结果。</p>
+<p>本页是 API 总览：先看构造与相机，再用成员索引跳到具体子页。<code>add</code> 与 <code>update</code> / <code>remove</code> 等链式方法返回 <code>this</code>，<code>addAnimatedModel()</code> 返回动画控制器，<code>addGroup()</code> 返回分组句柄，<code>lastPrimitive</code> / <code>getPrimitive()</code> 返回图元，<code>project()</code> 与 <code>hitTest()</code> 返回计算结果。</p>
             <div class="table-wrap">
                 <table class="api-table api-methods">
                     <colgroup><col class="col-method"><col></colgroup>
                     <thead><tr><th>子页</th><th>内容</th></tr></thead>
                     <tbody>
                         <tr><td><a href="./index.html?doc=primitives">图元方法</a></td><td><code>addBox</code>、<code>addPoint</code>、<code>addLine</code>、<code>addMesh</code>、<code>addSurface</code> 的用途与参数。</td></tr>
+                        <tr><td><a href="./index.html?doc=groups">分组与枢轴</a></td><td><code>addGroup</code>：把零件挂到肩、肘、舱门等枢轴上，支持嵌套与整组变换。</td></tr>
                         <tr><td><a href="./index.html?doc=editing">更新、删除与场景管理</a></td><td><code>lastPrimitive</code>、<code>update</code>、<code>remove</code> 与 <code>begin()</code> 重建的取舍。</td></tr>
                         <tr><td><a href="./index.html?doc=appearance">相机、光照与贴图</a></td><td>球面相机字段、自动取景、光照公式与纹理完整流程。</td></tr>
                         <tr><td><a href="./index.html?doc=models">模型与动画</a></td><td><code>addModel</code>、<code>addAnimatedModel</code> 与动画控制器。</td></tr>
@@ -17,6 +18,7 @@
             </div>
 
             <h3 id="options">构造参数</h3>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>cull</code> 与 <code>controls</code></span></p>
             <div class="table-wrap">
                 <table class="api-table api-options">
                     <colgroup><col class="col-name"><col class="col-type"><col class="col-default"><col></colgroup>
@@ -30,6 +32,8 @@
                         <tr><td><code>prepend</code></td><td>boolean</td><td>true</td><td>把 WebGL 画布插到容器首位。</td></tr>
                         <tr><td><code>zIndex</code></td><td>number</td><td>0</td><td>WebGL 画布的 z-index。</td></tr>
                         <tr><td><code>context</code></td><td>object</td><td><code>{ alpha: true, antialias: true, premultipliedAlpha: false }</code></td><td>创建 WebGL 上下文时透传的属性。</td></tr>
+                        <tr><td><code>cull</code></td><td>boolean</td><td>false</td><td>视锥剔除开关；界面外的图元不打包进缓冲。见<a href="./index.html?doc=rendering#cull">视锥剔除</a>。</td></tr>
+                        <tr><td><code>controls</code></td><td>boolean | object</td><td>false</td><td>构造时直接接上轨道交互：<code>true</code> 用默认参数，传对象等同 <code>attachControls(options)</code>。见<a href="./index.html?doc=interaction">交互</a>。</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -56,6 +60,7 @@
             <p>完整球面坐标公式、轨道控制、自动取景和正交取景配方见<a href="./index.html?doc=appearance#camera">相机、光照与贴图</a>；下表只列构造参数。</p>
 
             <h3 id="methods">实例成员</h3>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>addGeometry</code>、<code>addInstances</code>、<code>addGroup</code>、<code>addLabel</code>、<code>clearLabels</code>、<code>attachControls</code>、<code>detachControls</code>、<code>fitView</code>、<code>toDataURL</code>、<code>raycast</code>、<code>setFog</code>、<code>setShadow</code> 与 <code>setHighlight</code> 系列</span></p>
             <div class="table-wrap">
                 <table class="api-table api-methods">
                     <colgroup><col class="col-method"><col class="col-return"><col></colgroup>
@@ -77,12 +82,114 @@
                         <tr><td><code>setLight(light)</code></td><td>this</td><td>合并更新环境光、主光强度、方向与颜色；只传一个字段时其他字段保持不变。见<a href="./index.html?doc=appearance#light">光照</a>。</td></tr>
                         <tr><td><code>render()</code></td><td>this</td><td>清屏并绘制当前场景。</td></tr>
                         <tr><td><code>project(x, y, z)</code></td><td>number[]</td><td>返回 <code>[screenX, screenY, ndcDepth]</code>。</td></tr>
-                        <tr><td><code>hitTest(x, y)</code></td><td>object | null</td><td>按屏幕坐标拾取最近的柱体、折线、散点或 mesh；折线按线段距离命中，mesh / 柱体按实际三角面求交。</td></tr>
+                        <tr><td><code>setHighlight(options)</code></td><td>this</td><td>配置悬停 / 选中的反馈样式：<code>{ hover, select, redraw }</code>，每项可写 <code>color / amount / toward / opacity / grow / size</code>，写 <code>false</code> 表示命中后什么都不改。</td></tr>
+                        <tr><td><code>getHighlight()</code></td><td>object</td><td>读回当前配置，<code>false</code> 表示该项未启用。</td></tr>
+                        <tr><td><code>hover(x, y)</code> / <code>clearHover()</code> / <code>getHover()</code></td><td>object | null</td><td>按屏幕坐标悬停命中；<code>getHoverHit()</code> 取最近一次完整命中结果。<strong>不配置样式时只记录命中，不改颜色。</strong></td></tr>
+                        <tr><td><code>select(x, y)</code> / <code>clearSelect()</code> / <code>getSelect()</code></td><td>object | null</td><td>点选：命中即记录，点空白处自动取消；<code>getSelectHit()</code> 取完整命中结果。<strong>不配置样式时只记录状态，颜色与尺寸由业务决定。</strong></td></tr>
                         <tr><td><code>resize(w?, h?)</code></td><td>this</td><td>同步尺寸、相机、画布和 viewport。</td></tr>
+                        <tr><td><code>addGeometry(geometry, options?)</code></td><td>this</td><td>加入一份 <code>vislite/geometry</code> 生成的几何；<code>options</code> 本身就能带 <code>position / rotation / scale / color / texture / opacity / wireframe</code>。</td></tr>
+                        <tr><td><code>addInstances(geometry, list, options?)</code></td><td>this</td><td>同一份几何批量画多次，<code>list</code> 里每项是 <code>{position, rotation, scale, color, userData}</code>；整体 <code>options.rotation/scale</code> 会叠加到每个实例上。</td></tr>
+                        <tr><td><code>addGroup(options?)</code></td><td><code>Group3D</code></td><td>创建一个以 <code>position</code> 为枢轴的分组，组内图元用本地坐标添加，可嵌套。见<a href="./index.html?doc=groups">分组与枢轴</a>。</td></tr>
+                        <tr><td><code>addLabel(text, options?)</code> / <code>clearLabels()</code></td><td>this</td><td>在三维坐标处挂一个正对屏幕的文字标签；跟随相机，可设字号、颜色、底色、像素偏移。没有单条更新或删除，要改内容就 <code>clearLabels()</code> 后整批重建。</td></tr>
+                        <tr><td><code>attachControls(options?)</code> / <code>detachControls()</code></td><td>this</td><td>接上 <code>vislite/orbit</code> 的轨道交互（左键拖拽旋转、滚轮缩放、触摸手势）；<code>damping</code> 打开惯性，右键平移需要显式传 <code>pan: true</code>。</td></tr>
+                        <tr><td><code>fitView(padding?)</code></td><td>this</td><td>按场景包围盒把相机拉到刚好装下全部图元的位置，<code>padding</code> 默认 1.2。</td></tr>
+                        <tr><td><code>toDataURL(type?, quality?)</code></td><td>string</td><td>导出当前画面（先自动重绘一次），默认 <code>image/png</code>；坐标轴刻度与文字标签是 DOM 覆盖层，不会出现在导出的图片里。</td></tr>
+                        <tr><td><code>raycast(x, y)</code></td><td>object | null</td><td>拾取命中：三角面按真实射线求交，折线与散点按屏幕距离；结果带 <code>vertexIndex / instanceIndex / instanceUserData</code>，可直接区分同一批实例里的哪一个。</td></tr>
+                        <tr><td><code>setFog(fog)</code> / <code>setShadow(shadow)</code></td><td>this</td><td>远景雾（<code>color / near / far</code>）与地面投影阴影（<code>plane / opacity / color</code>），传 <code>null</code> 关闭。</td></tr>
                         <tr><td><code>dispose()</code></td><td>this</td><td>移除画布，释放着色器、缓冲区并尝试丢失 WebGL 上下文。</td></tr>
                     </tbody>
                 </table>
             </div>
 
+            <h2 id="since-020">新增能力一览</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">下面这些入口都是 0.2.0 新增；原有方法名与参数不变</span></p>
+            <div class="doc-table">
+                <table>
+                    <thead><tr><th>能力</th><th>入口</th><th>说明</th></tr></thead>
+                    <tbody>
+                        <tr><td>吃 vislite 几何</td><td><code>addGeometry</code></td><td>几何只由 <code>vislite/geometry</code> 生成，renderer3d 不重复造一套</td></tr>
+                        <tr><td>批量实例</td><td><code>addInstances</code></td><td>一次提交几百份同一几何的不同姿态</td></tr>
+                        <tr><td>图元变换</td><td><code>transform</code></td><td><code>position / rotation（角度）/ scale</code>，拼装模型不再手算顶点</td></tr>
+                        <tr><td>关节分组</td><td><code>addGroup</code></td><td>以任意点为枢轴，支持嵌套，机械臂与舱门不用重算顶点</td></tr>
+                        <tr><td>轨道交互</td><td><code>attachControls</code></td><td>内部就是 <code>vislite/orbit</code>，可开惯性阻尼</td></tr>
+                        <tr><td>自动取景</td><td><code>fitView</code></td><td>按包围盒一次摆好相机</td></tr>
+                        <tr><td>导出画面</td><td><code>toDataURL</code></td><td>用于保存图片或二次合成</td></tr>
+                        <tr><td>半透明排序</td><td>自动</td><td>按包围球距离由远到近绘制</td></tr>
+                        <tr><td>宽线</td><td><code>line.width</code></td><td>大于 1 时按屏幕法线展开成带状三角</td></tr>
+                        <tr><td>平面阴影</td><td><code>setShadow</code></td><td>包围盒沿光线压到地面取凸包</td></tr>
+                        <tr><td>雾</td><td><code>setFog</code></td><td>按视空间深度朝雾色混合</td></tr>
+                        <tr><td>射线拾取</td><td><code>raycast</code></td><td>三角面走真实射线，折线 / 散点走屏幕空间，可区分 <code>instanceIndex</code></td></tr>
+                        <tr><td>文字标签</td><td><code>addLabel</code></td><td>billboard 式 DOM 标签，跟随相机</td></tr>
+                        <tr><td>高亮反馈</td><td><code>setHighlight</code></td><td>悬停 / 选中的反馈可配：改色、提亮、透明度、放大、加粗，或不改</td></tr>
+                        <tr><td>视锥剔除</td><td><code>cull</code></td><td><code>new Renderer3D(el, { cull: true })</code> 打开</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p>一个最小例子：几何交给 vislite，摆位交给 transform，交互交给 orbit。</p>
+
+            <pre><code>import { Renderer3D } from "@vislite/renderer3d"
+import geometry from "vislite/geometry"
+
+const renderer = new Renderer3D(el, { camera: { center: [0, 1, 0] }, controls: true })
+
+renderer.begin()
+renderer.addGeometry(geometry.lathe([[0, 0], [0.3, 0.3], [0.16, 1]], 40), {
+    position: [0, 0.02, 0],
+    color: "#e2ac58"
+})
+renderer.addInstances(geometry.box(1, 1, 1), [
+    { position: [-1.2, 0.5, 0], scale: [0.6, 1, 0.6], color: "#4a90d9" },
+    { position: [1.2, 0.9, 0], rotation: [0, 30, 0], scale: [0.6, 1.8, 0.6], color: "#91cc75" }
+])
+renderer.setShadow({ plane: 0, opacity: 0.22 })
+renderer.setFog({ color: "#0f1420", near: 6, far: 14 })
+renderer.addLabel("标高 1.0", { x: 1.2, y: 1.9, z: 0 })
+renderer.fitView()
+renderer.render()</code></pre>
+
             <p>图元类的 <code>add</code> 为了链式调用返回 <code>this</code>，所以创建后读 <code>renderer.lastPrimitive</code> 保存句柄；拿到句柄后再 <code>update()</code> 或 <code>remove()</code>。整批数据切换才用 <code>begin()</code> 重建，逐条变化不要反复 <code>begin + add</code>。</p>
+
+            <h2 id="highlight-config">悬停与选中：反馈样式自己定</h2>
+            <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">新增 <code>setHighlight</code> 与 hover / select 系列</span></p>
+
+            <p>命中后怎么变，是场景说了算：图表可以提亮，示意模型放大更自然，写实模型干脆不要改色。高亮不改写你的场景数据，只在打包顶点时覆盖样式，所以 <code>begin()</code> 重建、换示例都不会留下脏状态。</p>
+
+            <div class="doc-table">
+                <table>
+                    <thead><tr><th>字段</th><th>类型</th><th>作用</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>color</code></td><td>string</td><td>直接指定命中后的颜色，优先级最高</td></tr>
+                        <tr><td><code>amount</code></td><td>number</td><td>按比例朝 <code>toward</code> 混色，默认 0.32</td></tr>
+                        <tr><td><code>toward</code></td><td>"light" | "dark"</td><td>混向白还是黑，默认 <code>"light"</code></td></tr>
+                        <tr><td><code>opacity</code></td><td>number</td><td>命中后的透明度，不传保持原值</td></tr>
+                        <tr><td><code>grow</code></td><td>number</td><td>以图元包围球中心按 <code>1 + grow</code> 放大，做"浮起"</td></tr>
+                        <tr><td><code>size</code></td><td>number</td><td>散点半径 / 线宽增量，适合点阵与折线</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <pre><code>// 图表：悬停轻提亮，选中换成强调色并略放大
+renderer.setHighlight({
+    hover: { amount: 0.3 },
+    select: { color: "#ffd166", grow: 0.02 }
+})
+
+// 写实模型：只放大一点点，不改色
+renderer.setHighlight({ hover: { grow: 0.03 }, select: { grow: 0.06 } })
+
+// 分子 / 剖切这类：命中部分半透明让出后面的结构
+renderer.setHighlight({ hover: { opacity: 0.72 }, select: false })
+
+// 完全不改样式（只要 tooltip 或自己做反馈）
+renderer.setHighlight({ hover: false, select: false })
+
+stage.addEventListener("pointermove", (event) =&gt; {
+    const rect = stage.getBoundingClientRect()
+    renderer.hover(event.clientX - rect.left, event.clientY - rect.top)
+})</code></pre>
+
+            <p><code>hover()</code> / <code>select()</code> 收的是<strong>相对画布的像素坐标</strong>，和 <code>hitTest()</code> 一致；命中结果同时返回 <code>primitive</code>、<code>userData</code>、<code>dataIndex</code>，可以直接拿去渲染 tooltip。只想自己控制重绘节奏时传 <code>setHighlight({ redraw: false })</code>。</p>
+
+            <p>glTF / 贴图模型也吃同一套配置，只是生效方式不同：贴图本身带颜色，混色会被纹理盖掉，所以对这些图元改成<strong>乘系数</strong>——<code>amount</code> 表现为整体提亮（<code>1 + amount</code>）或压暗（<code>1 - amount</code>），写了 <code>color</code> 就当作颜色滤镜乘到纹理上；<code>opacity</code>、<code>grow</code> 照常生效，<code>size</code> 对贴图三角面没有意义。写实机房、车模这类场景，<code>hover: { amount: 0.25 }</code> 就已经能看出"鼠标压在这个机柜上"了。</p>
 </article>
