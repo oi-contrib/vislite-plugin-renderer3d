@@ -1,0 +1,85 @@
+<article class="doc-article" data-doc="layering">
+    <h1 id="layering">基础能力与渲染器的分工</h1>
+    <p class="version-line"><span class="tag-version">0.2.0</span><span class="version-text">基础能力下沉到 vislite，原有 API 不变</span></p>
+    <p class="lead">这个库不再自己造相机、几何、拾取和颜色——它们都来自 <code>vislite</code>。理解这条分界线，才知道什么问题该查哪个包。</p>
+
+    <h2 id="why">第 01 章：为什么要分层</h2>
+    <p>3D 里有一批能力是「和业务无关、但每个项目都要」的：投影矩阵、轨道交互、球体和圆环的顶点、屏幕命中、颜色变亮变暗。这些放在渲染器里也能用，但只有装了渲染器的人才能用，而且每换一个渲染器就要重写一遍。</p>
+    <p>所以现在的边界是：</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>层</th><th>包</th><th>负责</th><th>不负责</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td>基础层</td>
+                    <td><code>vislite</code> 的子模块</td>
+                    <td>相机数学、轨道交互、几何生成、拾取几何、颜色运算</td>
+                    <td>场景、图元、批次、着色器管线</td>
+                </tr>
+                <tr>
+                    <td>渲染层</td>
+                    <td><code>@vislite/renderer3d</code></td>
+                    <td>场景管理、图元 API、批次与着色器、贴图、动画、模型加载、编辑器</td>
+                    <td>重复实现相机与几何</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>一句话：<strong>vislite 是「画画要用的零件」，renderer3d 是「一台装好的 3D 机器」</strong>。日常做图表、看板、演示，直接用 renderer3d；要接自己的渲染管线、或者只想拿一份几何去别的引擎里用，就单独引 vislite 的子模块。</p>
+
+    <h2 id="modules">第 02 章：五个子模块</h2>
+    <p>它们都是可选引入，不进主包，浏览器里对应 <code>VISLite.camera</code>、<code>VISLite.orbit</code>、<code>VISLite.geometry</code>、<code>VISLite.pick</code>、<code>VISLite.color</code>。</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>模块</th><th>主要导出</th><th>典型用法</th></tr></thead>
+            <tbody>
+                <tr><td><code>vislite/camera</code></td><td><code>OrbitCamera</code></td><td>球坐标轨道相机，<code>project</code> 出像素坐标，<code>fit</code> 按包围盒取景</td></tr>
+                <tr><td><code>vislite/orbit</code></td><td><code>orbitControl</code></td><td>拖拽 / 滚轮 / 触摸（右键平移传 <code>pan: true</code> 才开），<code>damping</code> 控制惯性</td></tr>
+                <tr><td><code>vislite/geometry</code></td><td><code>box / sphere / cone / capsule / ring / tube / lathe / torusKnot / heightmap</code> 等 12 个</td><td>生成 position / normal / uv / index</td></tr>
+                <tr><td><code>vislite/pick</code></td><td>投影器、三角形与折线命中、凸包、射线求交</td><td>自己做悬停与点选</td></tr>
+                <tr><td><code>vislite/color</code></td><td><code>parse / shade / mix</code></td><td>受光面与背光面的同色系明暗</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h2 id="recipe">第 03 章：两种常见组合</h2>
+    <p><strong>只用基础层，自己画。</strong>拿到几何和矩阵，交给任意 WebGL 管线：</p>
+    <pre><code>import OrbitCamera from "vislite/camera"
+import geometry from "vislite/geometry"
+
+const camera = new OrbitCamera({ distance: 5, target: [0, 0.6, 0] })
+const barrel = geometry.cylinder(0.3, 0.3, 1.2, 32)
+
+// 每帧：control.update()（调了 orbitControl 时）之后取 camera.matrix()，用 barrel 的 index 画 drawElements</code></pre>
+
+    <p><strong>用渲染器，但自己管几何。</strong>几何仍然由 vislite 出，渲染器只负责摆和画：</p>
+    <pre><code>renderer.addGeometry(geometry.lathe([[0, 0], [0.3, 0.3], [0.16, 1]], 40), {
+    position: [0, 0.02, 0],
+    rotation: [0, 20, 0],
+    color: "#e2ac58"
+})</code></pre>
+
+    <p>注意 <code>addGeometry</code> 只接受 vislite 几何返回的对象（带 <code>position</code> 与 <code>index</code>），不接受 hand-written 顶点数组；手写顶点继续用 <code>addMesh</code>。</p>
+
+    <p>文档站的示例按同一套分工走：几何一律不手写——柱体、锥台、球、环、胶囊、放样、地形来自 <code>vislite/geometry</code>（<code>addGeometry</code> / <code>addInstances</code>），柱、点、线、轴这些数据图元来自渲染器自己的 <code>addBox</code> / <code>addPoint</code> / <code>addLine</code> / <code>addAxes</code>；手势全部由播放器的 <code>attachControls</code> 接管，点选走 <code>raycast</code> / <code>hitTest</code>，没有一个示例自己写拖拽或求交。</p>
+    <p>直接写 <code>addMesh</code> 的只剩五处，每一处都有理由：<em>极坐标波带</em>的网格沿极坐标铺开，x/z 不是规则矩形，<code>addSurface</code> 表达不了；<em>波纹管道</em>要沿轴铺一圈管壁实体；<em>球面参数曲面</em>的几何来自 <code>geometry.sphere</code>，示例只是在顶点上按纬度刷色；<em>桌面工作站</em>、<em>夜路疾驰</em>这类手绘质感要按面压色，统一收在文档站共用的 <code>assets/js/shaded-mesh.js</code>，示例自己只留车身放样这类自由造型。</p>
+    <p>其余曲面直接交 <code>addSurface</code>：<em>起伏绸缎</em>、<em>双峰对峙</em>、<em>地形等高线</em>、<em>松林小径</em>只按海拔或分层取色，明暗由 <code>addSurface</code> 中心差分算出的法线交给着色器，不再自己算坡向。<em>球棍分子模型</em>这类「谁都能摆出来」的拼装，球用 <code>geometry.sphere</code>、键用 <code>geometry.tube</code> 走 <code>addGeometry</code>，同样不写压色。</p>
+
+    <h2 id="upgrade">第 04 章：从 0.1.0 升级</h2>
+    <p>0.2.0 没有删改任何既有 API：</p>
+    <ul>
+        <li>相机字段照旧可用：<code>fov</code>（度）、<code>alpha</code> / <code>beta</code>（度）、<code>center</code>、<code>distance</code>、<code>projection</code>、<code>orthoSize</code>。</li>
+        <li><code>project</code>、<code>hitTest</code>、<code>addBox</code>、<code>addLine</code>、<code>addPoint</code>、<code>addMesh</code>、<code>addSurface</code>、<code>addAxes</code> 行为不变。</li>
+        <li>新增的 14 项能力全部是加法：<code>addGeometry</code>、<code>addInstances</code>、<code>transform</code>、<code>attachControls</code>、<code>fitView</code>、<code>toDataURL</code>、半透明排序、宽线、平面阴影、雾、<code>raycast</code>、文字标签、视锥剔除、可配置高亮（<code>setHighlight</code> / <code>hover</code> / <code>select</code>）。</li>
+        <li>UMD 单文件已经把 vislite 子模块打进去了，老的 <code>&lt;script&gt;</code> 引法不用改；ESM 仍然把 <code>vislite</code> 当外部依赖。</li>
+    </ul>
+
+    <h2 id="pitfalls">第 05 章：容易踩的两个点</h2>
+    <ol>
+        <li><strong>相机是组合而不是继承。</strong><code>renderer.camera.orbit</code> 才是 vislite 的相机实例；想用 <code>fit / ray / project</code> 这类新方法，直接在 <code>camera</code> 上调即可（已代理），要拿原始相机再取 <code>.orbit</code>。</li>
+        <li><strong>阴影的 plane 要对着地面顶面。</strong>平面阴影是把包围盒压到 <code>plane</code> 高度上画一层半透明，如果地面盒的顶面在 <code>y = 0.05</code>，就把 <code>plane</code> 设成 0.05，否则阴影会被地面挡在下面。</li>
+    </ol>
+</article>

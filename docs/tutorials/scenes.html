@@ -1,0 +1,150 @@
+<article class="doc-article" data-doc="scenes">
+    <h1 id="scenes">把图元拼成完整 3D 场景</h1>
+    <p class="lead">单个盒体、曲面和折线只能验证 API。真正让示例“像一个作品”的，是场景结构、相机取景、光照、动画分层和一套能反复运行的清理逻辑。这一章用几个示例拆开讲。</p>
+
+    <div class="callout">
+        <div class="callout-title">先记住一条边界</div>
+        <p><code>addBox()</code>、<code>addPoint()</code>、<code>addLine()</code> 保存的是可编辑参数，适合逐帧改 <code>x / y / z</code>；<code>addGeometry()</code> 会把 <code>position / rotation / scale</code> 烘焙进顶点，适合静态模型。不要把已经烘焙过的几何再按原尺寸做一次 <code>transform</code>，否则会二次缩放或二次位移。</p>
+    </div>
+
+    <h2 id="scene-structure">01 一个场景由哪几层组成</h2>
+    <p>示例里的“暖光小窝”不是一张贴图，而是地板、墙、沙发、书架、窗、厨房、灯具和绿植的组合。结构上只做三件事：先铺大形，再放主体家具，最后补光和取景。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">cozy.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">renderer.begin();
+
+// 1. 大形：地板、两面墙、地毯
+renderer.addBox({ x: 0, y: -0.06, z: 0, width: 6.4, height: 0.12, depth: 5.4, color: "#8a5736" });
+renderer.addBox({ x: 0, y: 1.6, z: -2.5, width: 6.4, height: 3.2, depth: 0.12, color: "#f1e5cf" });
+
+// 2. 主体：沙发、茶几、书架
+renderer.addBox({ x: -0.85, y: 0.48, z: -1.05, width: 2.2, height: 0.5, depth: 1.1, color: "#c9a24a" });
+
+// 3. 光、雾、取景
+renderer.setLight({ ambient: 0.82, intensity: 1.02, color: [1, 0.92, 0.8] });
+renderer.setShadow({ opacity: 0.22, plane: 0.02 });
+renderer.fitView(1.12);
+renderer.render();</pre>
+    </div>
+
+    <p>顺序不是硬性规定，但“先主体、后背景、最后 fitView”能避免背景装饰把包围盒撑大，导致相机退得太远。需要坐标轴或大面积地面时，先对主体取景，再加这些辅助图元。</p>
+
+    <h2 id="geometry-vs-box">02 什么时候用 addGeometry，什么时候用 addBox</h2>
+    <p>规则很简单：需要每帧改位置、做游戏角色、做金币浮动，用 <code>addBox()</code> 这类参数化图元；只需要摆在那里、形状由 <code>vislite/geometry</code> 生成的，用 <code>addGeometry()</code>。后者的变换在加入时已经写进顶点，运行时再传一次同样的 <code>scale</code> 会把模型缩得更小。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">fish.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const G = window.VISLite.geometry;
+
+// 几何放在原点，不烘焙 position / scale
+const body = renderer.addGeometry(G.sphere(1, 32, 20), {
+    color: "#e97838"
+}).lastPrimitive;
+
+// 动画时再把完整的 TRS 交给 transform
+renderer.update(body, {
+    transform: {
+        position: [px, py, pz],
+        rotation: [0, 0, -lean * 35],
+        scale: [1.28, 0.56, 0.4]
+    }
+});</pre>
+    </div>
+
+    <p>反过来，体素小岛的主角是一组 <code>addBox()</code>。每帧只改每个部件的 <code>x / y / z</code>，不必重建顶点，也不必处理烘焙坐标的二次变换。</p>
+
+    <h2 id="instances">03 体素地形：高度图 + addInstances</h2>
+    <p>整座岛由同一份立方体几何重复铺设。先用二维数组记录每个格子的高度，再按草地、泥土、岩石分三批 <code>addInstances()</code>，每批仍然只产生一次 draw call。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">voxel.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const cube = G.box(1, 1, 1);
+const grass = [];
+
+for (let x = -4; x <= 4; x++) {
+    for (let z = -4; z <= 4; z++) {
+        const h = heightAt(x, z);       // 你自己生成的高度图
+        for (let y = 0; y < h; y++) {
+            if (y === h - 1) {
+                grass.push({
+                    position: [x, y + 0.5, z],
+                    scale: [0.98, 0.98, 0.98],
+                    userData: { gx: x, gz: z }
+                });
+            }
+        }
+    }
+}
+
+renderer.addInstances(cube, grass, { color: "#63b44b" });</pre>
+    </div>
+
+    <p>实例的 <code>userData</code> 会随命中结果一起返回，所以做“点中哪一格”“第几棵树”时不需要再按位置反推。键盘移动、空格跳跃和金币计分属于页面输入层，放在示例代码里即可，不需要进入渲染器核心。</p>
+
+    <h2 id="pivot-group">04 关节与枢轴：用 addGroup 拼机械臂</h2>
+    <p>机器人、机械臂、舱门、车轮都有一个共同点：零件要绕某个关节转，而不是绕世界原点转。直接改图元的 <code>rotation</code> 会绕 <code>(0,0,0)</code> 甩出去；把零件顶点逐个重算又很难维护。<code>renderer.addGroup({ position })</code> 把关节位置作为分组原点，组内零件只写相对关节的本地坐标，之后改分组旋转即可。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">joint-group.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">// 肩关节在世界坐标 [-0.5, 1.48, 0]
+const shoulder = renderer.addGroup({ position: [-0.5, 1.48, 0] });
+
+// 组内坐标 = 世界坐标 - 枢轴：手臂中心原本在 [-0.62, 1.14, 0]
+shoulder.addGeometry(G.capsule(0.13, 0.74, 8, 16), {
+    position: [-0.12, -0.34, 0],
+    rotation: [0, 0, -12],
+    color: "#f4f1e8",
+    userData: { name: "左臂" }
+});
+shoulder.addGeometry(G.sphere(0.15, 18, 12), {
+    position: [-0.24, -0.71, 0.02],
+    color: "#e8a51e",
+    userData: { name: "左手" }
+});
+
+// 整组绕肩转，手臂和手保持相对位置
+shoulder.setRotation([0, 0, -38]);
+renderer.render();</pre>
+    </div>
+
+    <p>嵌套分组用来做“肩 → 肘 → 腕”：子分组的 <code>position</code> 相对父分组，父级旋转会自动带到整条链上。分组本身没有 draw call，也不合并几何；它的价值是让关节变换可复用、可读。拾取、包围盒和阴影读取的是分组后的图元 <code>transform</code>，点到哪里和看到哪里一致。</p>
+
+    <div class="callout">
+        <div class="callout-title">别重复位移</div>
+        <p>组内图元的坐标必须是相对枢轴的本地坐标。已经带世界坐标的几何不要再塞进分组，否则会被枢轴再平移一次。<code>addGeometry()</code> 的本地 <code>position</code> 会先烘焙进顶点；<code>addBox()</code> 的 <code>x / y / z</code> 会并进图元变换。两条路径最终都只走一次分组变换。</p>
+    </div>
+
+    <h2 id="animation-cleanup">05 动画、HUD 与切换清理</h2>
+    <p>示例容器会在切换示例时重建场景。凡是启动过 <code>requestAnimationFrame</code>、绑定过 <code>pointermove / keydown</code>、往画布外插入过 HUD 的场景，都要在 <code>window.__renderer3dSceneStop</code> 里清理干净，否则切走之后旧场景仍在跑。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">lifecycle.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">let raf = 0;
+
+function frame(now) {
+    // ... 更新图元、renderer.render()
+    raf = requestAnimationFrame(frame);
+}
+raf = requestAnimationFrame(frame);
+
+window.__renderer3dSceneStop = function () {
+    cancelAnimationFrame(raf);
+    window.removeEventListener("keydown", onKeyDown);
+    if (hud.parentNode) hud.parentNode.removeChild(hud);
+    window.__renderer3dSceneStop = null;
+};</pre>
+    </div>
+
+    <p>HUD 建议用绝对定位的 DOM，而不是世界坐标标签：分数、操作提示固定在屏幕角落，不会被相机旋转带走。世界坐标标签留给“这个零件叫什么”这类需要跟随物体的说明。</p>
+
+    <h2 id="checklist">06 交付前检查</h2>
+    <ul>
+        <li>相机：先 <code>fitView()</code> 再微调，不要让装饰背景参与取景。</li>
+        <li>光照：环境光与主光分开调，透明物体不要叠两层 alpha。</li>
+        <li>动画：只更新参数化图元；烘焙几何要么静态，要么在原点重新生成。</li>
+        <li>关节：绕关节转的零件放进 <code>addGroup()</code>，组内用相对坐标，不要直接改图元 <code>rotation</code>。</li>
+        <li>实例：颜色分批、身份写进 <code>userData</code>，命中后直接用 <code>instanceIndex</code>。</li>
+        <li>清理：RAF、事件、HUD、标签四样都要在 stop 里归还。</li>
+    </ul>
+</article>

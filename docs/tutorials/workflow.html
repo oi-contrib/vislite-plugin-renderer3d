@@ -1,0 +1,135 @@
+<article class="doc-article" data-doc="workflow">
+    <h1 id="workflow">从建模到上线：一条完整的模型流水线</h1>
+    <p class="lead">模型不是“丢进页面就能看”。从建模软件的坐标系，到导出参数，到页面里的加载与缓存，每一步都会留下痕迹。这一章把这条流水线走一遍，给出每一步的检查点。</p>
+
+    <h2 id="source">第 01 章：模型从哪来</h2>
+    <p>先确定来源，再决定后面用什么工具。四种常见情况：</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>来源</th><th>推荐路径</th><th>注意</th></tr></thead>
+            <tbody>
+                <tr><td>自己搭的简单场景</td><td>用项目自带的模型编辑器直接建，导出 GLB</td><td>最快，且天然是 Y 轴向上、单位为米。</td></tr>
+                <tr><td>专业建模软件导出</td><td>导出 <code>.glb</code></td><td>自包含单文件，少一类路径错误。</td></tr>
+                <tr><td>已有 <code>.gltf + .bin + 贴图</code></td><td>原样部署，目录结构别打散</td><td><code>.gltf</code> 会按相对路径去取 bin 与贴图。</td></tr>
+                <tr><td>OBJ / STL / PLY</td><td>直接加载，或先转成 ModelAsset</td><td>没有骨骼与动画，STL 没有 UV。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p><code>docs/editor/index.html</code> 是文档站里的独立 PWA，可以空场景建基础对象、导入模型、改材质、调相机灯光，再导回 GLB。它导出时会过滤相机、灯光与地面辅助对象，这些只是编辑期辅助，不属于模型本体。</p>
+
+    <h2 id="export">第 02 章：导出 GLB 的六个检查点</h2>
+    <ol>
+        <li><strong>坐标系。</strong>渲染器按 Y 轴向上。Z 轴向上的软件在导出时要勾选转换，否则模型会“躺下”。</li>
+        <li><strong>单位。</strong>导入后整体过大或过小，多半是厘米与米的差别。优先在导出时统一，不要在页面里靠 <code>camera.distance</code> 硬凑。</li>
+        <li><strong>原点。</strong>模型原点应落在底面中心附近。原点在角落时，旋转会绕着远处打转。</li>
+        <li><strong>变换冻结。</strong>导出前应用缩放与旋转，避免节点上残留非均匀缩放，影响法线与光照。</li>
+        <li><strong>动画。</strong>需要骨骼动画时确认导出选项里包含蒙皮与动画，并且动画已经“烘焙”为关键帧。</li>
+        <li><strong>贴图。</strong>GLB 内嵌贴图最省事；外链贴图要保证同目录、可访问、CORS 允许。</li>
+    </ol>
+
+    <h2 id="preview">第 03 章：进页面前先自检</h2>
+    <p>加载完先打印一次统计信息。这一步只要一行日志，却能立刻区分“模型没加载好”和“相机没对准”。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">inspect.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const asset = await gltf.load("./models/product.glb");
+
+console.log("节点", asset.nodes.length, "网格", asset.meshes.length);
+console.log("动画", (asset.animations || []).map((clip) => clip.name));
+console.log("骨骼", asset.skins ? asset.skins.length : 0);
+console.log("包围盒", asset.metadata && asset.metadata.bounds);
+console.log("加载警告", asset.metadata && asset.metadata.warnings);</pre>
+    </div>
+
+    <p><code>metadata.warnings</code> 是加载器唯一会“说话”的地方：缺贴图、缺法线、未知扩展都会记在这里。生产环境至少把它打到控制台，或者在开发模式下显示到界面角落。</p>
+
+    <h2 id="place">第 04 章：把模型放对位置</h2>
+    <p>模型加载进来后，位置由相机和场景决定。最省事的做法是让渲染器自己算：先 <code>begin()</code> 把模型加进场景，再 <code>fitView()</code>，它会按当前场景的包围盒把目标点摆到中心、把距离退到刚好装下。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">place.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">renderer.begin().addModel(asset);
+renderer.fitView(1.3);        // 1.3 表示留 30% 边距
+
+renderer.attachControls({     // 顺手让用户能绕着看
+    minDistance: 2,
+    maxDistance: 60
+});
+
+renderer.render();</pre>
+    </div>
+
+    <p>顺序很重要：<code>fitView()</code> 量的是“当前场景”。先加模型再取景，得到的是模型的特写；先加坐标轴、地面、机房背景，取景就会被这些图元撑大。要两者兼顾，就先只加模型、<code>fitView()</code>，再加装饰。</p>
+
+    <p><code>fitView()</code> 定下的是一个“够看全”的构图，不一定是最上镜的角度。想换机位，调 <code>renderer.camera.alpha / beta</code> 即可，<code>center</code> 与 <code>distance</code> 保留它算出的结果，构图不会跑偏。</p>
+
+    <p>需要把参数固化进业务代码、或者手动微调时，也可以按包围盒自己算——<code>fitView()</code> 内部做的就是这件事：</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">bounds.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">// 包围盒来自 asset.metadata.bounds（加载器提供时才有）
+const bounds = asset.metadata && asset.metadata.bounds;
+
+if (bounds) {
+    const size = Math.max(
+        bounds.max[0] - bounds.min[0],
+        bounds.max[1] - bounds.min[1],
+        bounds.max[2] - bounds.min[2]
+    );
+
+    renderer.camera.center = [
+        (bounds.min[0] + bounds.max[0]) / 2,
+        (bounds.min[1] + bounds.max[1]) / 2,
+        (bounds.min[2] + bounds.max[2]) / 2
+    ];
+    renderer.camera.distance = size * 2.2;   // 略大于对角线，留出边距
+}</pre>
+    </div>
+
+    <p>不是每个加载器都会填 <code>metadata.bounds</code>，但 <code>fitView()</code> 不依赖它——它量的是已经进场景的图元。这也意味着：模型没加进去就调用，会得到空场景的取景。</p>
+
+    <p>如果模型和场景里的其他图元要放在一起看，先确保它们用的是同一套单位。混用单位时最典型的症状是“模型巨大，坐标轴小到看不见”。</p>
+
+    <h2 id="ship">第 05 章：打包与部署</h2>
+    <p>渲染器把核心和模型解析拆成两个入口，这个设计就是为了首屏体积。</p>
+
+    <ul>
+        <li>核心入口 <code>@vislite/renderer3d</code> 进首屏。</li>
+        <li>模型入口 <code>@vislite/renderer3d/gltf</code>、<code>/obj</code>、<code>/stl</code>、<code>/ply</code> 只在需要时加载，建议用动态 <code>import()</code>。</li>
+        <li>静态模型只加载一次，之后靠 <code>update()</code> 与相机变化重绘。</li>
+    </ul>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">lazy.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">// 首屏只留渲染器，模型解析器按需拉取
+async function showProduct() {
+    const { gltf } = await import("@vislite/renderer3d/gltf");
+    const asset = await gltf.load("./models/product.glb");
+    renderer.begin().addModel(asset).render();
+}</pre>
+    </div>
+
+    <p>部署时三个坑：<strong>MIME</strong>（静态服务器要把 <code>.glb</code> 当二进制返回）、<strong>CORS</strong>（跨域取模型与贴图要服务端允许）、<strong>路径</strong>（文档与示例里的资源用相对路径，站点部署在子目录时不会被写死的绝对路径带偏）。</p>
+
+    <p>模型文件通常很大，建议给 <code>.glb</code> 与贴图加长缓存（例如一年），文件名带内容哈希；HTML 与脚本用短缓存，保证改动能立刻生效。</p>
+
+    <h2 id="checklist">第 06 章：流水线清单</h2>
+    <ol>
+        <li>坐标系 Y 向上、单位统一、原点在底面中心。</li>
+        <li>导出 <code>.glb</code> 前冻结变换、烘焙动画、确认蒙皮。</li>
+        <li>加载后看 <code>nodes / meshes / animations / skins / bounds / warnings</code>。</li>
+        <li>相机按 <code>bounds</code> 定 <code>center</code> 与 <code>distance</code>。</li>
+        <li>解析器走动态 <code>import()</code>，不压首屏。</li>
+        <li>部署确认 MIME、CORS、相对路径与缓存头。</li>
+    </ol>
+
+    <h2 id="next">接着往下走</h2>
+    <ul>
+        <li>让模型动起来：<a href="./index.html?doc=skinning">骨骼动画</a>。</li>
+        <li>让页面跑得稳：<a href="./index.html?doc=performance">性能与规模化场景</a>。</li>
+        <li>加载器参数细节：<a href="./index.html?doc=loaders">API · 模型加载器</a>。</li>
+        <li>底层原理（矩阵、投影、绘制）：<a href="https://oi-contrib.github.io/VISLite/#/course/webgl-globe">VISLite 的 3D 地球贯通教程</a>。</li>
+    </ul>
+</article>

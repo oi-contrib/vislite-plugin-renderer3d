@@ -1,0 +1,183 @@
+<article class="doc-article" data-doc="skinning">
+    <h1 id="skinning">骨骼动画：让模型真正动起来</h1>
+    <p class="lead">前面几章讲的是“把模型摆进场景”。这一章讲“让模型自己动”：人物走路、机械臂转动、尾巴摆动。你不需要写矩阵，只要认对模型里的关节数据，再把时间推进去。</p>
+
+    <div class="callout">
+        <div class="callout-title">这篇教程假设你已经能加载模型</div>
+        <p>会用 <code>gltf.load()</code> 拿到 asset，会用 <code>addModel</code> 显示静态模型。如果还没有，先看 <a href="./index.html?doc=tutorials#chapter-08">零基础教程第 08 章</a>。</p>
+    </div>
+
+    <h2 id="what-is-skinning">第 01 章：蒙皮到底在算什么</h2>
+    <p>带骨骼的模型里，顶点不是直接跟着一个节点走的。每个顶点额外带两组数据：它受哪几根骨头影响（<code>JOINTS_0</code>），以及影响多少（<code>WEIGHTS_0</code>）。渲染时把这几根骨头的当前姿态按权重混合成一个矩阵，再作用到这个顶点上，顶点就被“拉”着变形了。</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>概念</th><th>在数据里是什么</th><th>你可以先怎么理解</th></tr></thead>
+            <tbody>
+                <tr><td>蒙皮</td><td><code>asset.skins[]</code></td><td>一副骨架，记录关节列表和绑定姿态。</td></tr>
+                <tr><td>关节</td><td><code>skin.joints</code></td><td>骨头的编号，指向节点 id。</td></tr>
+                <tr><td>绑定逆矩阵</td><td><code>skin.inverseBindMatrices</code></td><td>“建模时骨头在哪”，用来抵消骨头的当前位置。</td></tr>
+                <tr><td>权重</td><td><code>WEIGHTS_0 / WEIGHTS_1</code></td><td>每个顶点被几根骨头、各拉多少，最多 8 个。</td></tr>
+                <tr><td>动画</td><td><code>asset.animations[]</code></td><td>一组关键帧，描述关节的位移、旋转、缩放。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>一个顶点真正的变换，是它绑定的每根骨头“当前姿态 × 绑定逆矩阵”后按权重求和。权重会归一化，所以同一顶点上的权重不必凑成 1。</p>
+
+    <h2 id="load">第 02 章：加载一个带骨骼的模型</h2>
+    <p>骨骼和动画都在 glTF 里，加载方式没有任何变化。加载完先确认数据在不在，能省掉后面一大半排查时间。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">skin-load.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">import { Renderer3D } from "@vislite/renderer3d";
+import { gltf } from "@vislite/renderer3d/gltf";
+
+const renderer = new Renderer3D(document.querySelector("#stage"), {
+    camera: { alpha: 35, beta: 12, distance: 4, center: [0, 1, 0] }
+});
+
+const asset = await gltf.load("./models/character.glb");
+
+console.log("骨骼套数", asset.skins ? asset.skins.length : 0);
+console.log("动画片段", (asset.animations || []).map((clip) => clip.name));
+console.log("关节数", asset.skins && asset.skins[0] ? asset.skins[0].joints.length : 0);</pre>
+    </div>
+
+    <p>如果 <code>skins</code> 是空的，说明这个 glb 导出时没有勾选蒙皮，页面这边再怎么调都不会有骨骼效果，需要回建模软件重新导出。<code>animations</code> 为空则是没有烘焙动画，静态姿势仍然能显示。</p>
+
+    <h2 id="play">第 03 章：播放第一段动画</h2>
+    <p>静态模型用 <code>addModel</code>，会动的模型用 <code>addAnimatedModel</code>。后者返回一个控制器，控制器自己维护一份节点副本，每帧重算姿态后替换自己的图元，不会碰你手工画的柱体、点、线。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">skin-play.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const controller = renderer.addAnimatedModel(asset);
+controller.play();
+
+let last = performance.now();
+function frame(now) {
+    const delta = Math.min(0.05, (now - last) / 1000);   // 切标签页回来不会跳一大帧
+    last = now;
+    controller.update(delta);      // 推进时间并重建蒙皮顶点
+    renderer.render();             // 只做绘制
+    requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);</pre>
+    </div>
+
+    <p>两个动作必须分开：<code>controller.update()</code> 负责算，<code>renderer.render()</code> 负责画。把它们合成一个循环，才能保证一帧里只重建一次顶点。反过来，如果只调 <code>render()</code> 不调 <code>update()</code>，画面会永远停在第一帧的姿势。</p>
+
+    <div class="callout">
+        <div class="callout-title">delta 为什么要夹一个上限</div>
+        <p>浏览器切到后台再回来，<code>requestAnimationFrame</code> 的间隔可能是好几秒。直接累加会让动画瞬间跳到中段。夹到 <code>0.05</code> 秒，视觉上只是轻微慢放，不会闪跳。</p>
+    </div>
+
+    <h2 id="controller">第 04 章：控制器能做什么</h2>
+    <p>控制器不只是 <code>play</code>。下面是它在 0.2.0 里的完整能力，做播放器界面基本够用。</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>成员</th><th>作用</th><th>说明</th></tr></thead>
+            <tbody>
+                <tr><td><code>clips</code></td><td>片段名数组</td><td>没有名字的片段按“动画 1”这样的序号生成。</td></tr>
+                <tr><td><code>clipName</code></td><td>当前片段名</td><td>可直接显示在界面上。</td></tr>
+                <tr><td><code>selectClip(nameOrIndex)</code></td><td>切换片段</td><td>会把时间归零并立即刷新姿态；名字不存在时忽略。</td></tr>
+                <tr><td><code>duration</code></td><td>当前片段时长（秒）</td><td>取最后一个关键帧时间和剪辑声明时长的较大值。</td></tr>
+                <tr><td><code>currentTime</code></td><td>当前时间（秒）</td><td>只读，可用来画进度条。</td></tr>
+                <tr><td><code>seek(seconds)</code></td><td>跳到指定时间</td><td>暂停状态下也会立即刷新一帧。</td></tr>
+                <tr><td><code>play() / pause()</code></td><td>播放与暂停</td><td>都返回控制器本身，可链式调用。</td></tr>
+                <tr><td><code>playing</code></td><td>是否在播放</td><td>只读。</td></tr>
+                <tr><td><code>dispose()</code></td><td>移除自己加入的图元</td><td>不会移除场景里别的图元。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">skin-player.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">// 多片段模型：先看有哪些，再指定一段
+controller.clips.forEach((name) => console.log(name));
+controller.selectClip(controller.clips[1] || 0);
+controller.play();
+
+// 拖进度条：按下暂停，松手继续
+slider.max = controller.duration;
+slider.addEventListener("input", () => {
+    controller.pause().seek(Number(slider.value));
+    renderer.render();
+});</pre>
+    </div>
+
+    <p><code>update()</code> 在时间超过 <code>duration</code> 时会自动取余，所以循环播放不需要你写重置逻辑；<code>seek()</code> 则会老实停在给的时间点，方便做逐帧预览。</p>
+
+    <h2 id="how">第 05 章：内部到底做了什么</h2>
+    <p>知道这一步，调试时能少猜很多。渲染器在 CPU 上做三件事：</p>
+
+    <ol>
+        <li><strong>算世界矩阵。</strong>每个关节节点从根节点往下乘，得到当前姿态的世界矩阵。</li>
+        <li><strong>乘绑定逆矩阵。</strong>关节世界矩阵 × 该关节的 <code>inverseBindMatrices</code>，得到“相对绑定姿态的变化量”。</li>
+        <li><strong>按权重混合。</strong>每个顶点取它挂的 4 个或 8 个关节矩阵，按权重加和并归一化，再作用到顶点位置和法线上。</li>
+    </ol>
+
+    <p>因为混合结果已经是世界坐标，<strong>蒙皮网格不再叠加自身节点矩阵</strong>。这一点和静态模型不同：静态模型会把节点矩阵烘焙进顶点，所以加载后改节点位置不会影响已经加入的图元。</p>
+
+    <p>另外两个实现细节：法线一起被变换，光照才会跟着姿势走；morph target 的 <code>POSITION / NORMAL</code> 增量按节点权重逐帧混合，权重动画（<code>weights</code> 通道）也会驱动表情之类的变形。</p>
+
+    <h2 id="limits">第 06 章：什么时候别用它</h2>
+    <p>当前管线是“烘焙式蒙皮”：每一帧都在 CPU 重建顶点数组再上传。优点是零 shader 配置、任何模型都能跑；代价是顶点越多，每帧 CPU 开销越大。</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>场景规模</th><th>现在的表现</th><th>建议</th></tr></thead>
+            <tbody>
+                <tr><td>单角色，2 万顶点以内</td><td>常规帧率下稳定</td><td>直接用，注意别在每帧重复 <code>addModel</code>。</td></tr>
+                <tr><td>多角色同屏</td><td>每个控制器各算一份</td><td>降低顶点数、减少同屏数量，或用 <code>pause()</code> 冻结远处的角色。</td></tr>
+                <tr><td>十万级顶点骨骼</td><td>CPU 会吃满</td><td>等 GPU 蒙皮，或改用预烘焙顶点动画。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>GPU 蒙皮（<code>uniform mat4</code> 关节矩阵 + 顶点着色器混合）目前还没有实现。如果你的项目必须跑大骨骼场景，现在最稳的办法是减面、降关节数，或者把动画烘焙成顶点动画在外部处理好。</p>
+
+    <p>还不支持的部分也要说清楚：OBJ / STL / PLY 没有骨骼与动画；<code>KHR_animation_pointer</code> 只映射了节点 TRS 与 weights，材质、贴图指针按静态处理。</p>
+
+    <h2 id="debug">第 07 章：不动、乱飞、卡顿怎么查</h2>
+
+    <ol>
+        <li><strong>完全不动。</strong>先看 <code>asset.animations</code> 是否有内容，再看有没有调用 <code>update(delta)</code>，最后看 <code>duration</code> 是否为 0。</li>
+        <li><strong>姿势对但屏幕不动。</strong>只调了 <code>update()</code> 没调 <code>render()</code>，或者 <code>update()</code> 传的是毫秒而不是秒。传秒，<code>16</code> 要写成 <code>0.016</code>。</li>
+        <li><strong>模型被拉成碎片。</strong>多半是 <code>inverseBindMatrices</code> 缺失或数量与关节不一致，回建模软件重新导出；也可能是手动拼装 ModelAsset 时关节 id 对不上。</li>
+        <li><strong>模型整体缩成一点或飘到很远。</strong>检查根节点是否带缩放、<code>camera.distance</code> 是否按模型尺寸设置。加载器提供 <code>asset.metadata.bounds</code> 时可以先看尺寸。</li>
+        <li><strong>越跑越卡。</strong>确认没有在 <code>requestAnimationFrame</code> 里重新 <code>begin() + addAnimatedModel()</code>，控制器只应该创建一次；场景切换时记得 <code>dispose()</code>。</li>
+    </ol>
+
+    <h2 id="stage">第 08 章：让会动的模型站进场景里</h2>
+    <p>动画跑起来之后，下一步通常不是换模型，而是让它“落地”：站在地面上、有影子、能被用户绕着看、悬停时有点反应。这四件事在 0.2.0 里都有现成开关，不需要动动画代码。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">stage.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const controller = renderer.addAnimatedModel(asset);
+
+renderer.setShadow({ plane: 0, opacity: 0.2 });   // 影子落在 y = 0 的地面
+renderer.setHighlight({                            // 悬停时轻微提亮，选中换成主题色
+    hover: { amount: 0.18 },
+    select: { color: "#38bdf8" }
+});
+
+renderer.fitView(1.25);                            // 按“当前姿态”的包围盒取景
+renderer.attachControls({ minDistance: 2, maxDistance: 30 });
+controller.play();</pre>
+    </div>
+
+    <p>两个顺序上的细节：<code>fitView()</code> 量的是当前这一帧的顶点，先把 <code>time</code> 推到 0 再取景，避免刚好停在一个伸展动作上把画面撑开；<code>setShadow()</code> 的方向跟着 <code>setLight()</code> 的主光走，灯光没调好之前先别调阴影浓度。</p>
+
+    <p>还要提醒一句：影子用的是包围盒，一个弯腰的角色投出来的仍是一块方块影子。人物特写这类场景更适合直接铺一张烘焙好的影子贴图，<code>setShadow()</code> 留给器物、货架、机械臂这种轮廓规整的模型。</p>
+
+    <h2 id="next">接着往下走</h2>
+    <ul>
+        <li>想先把画面调稳、调快：<a href="./index.html?doc=performance">性能与规模化场景</a>。</li>
+        <li>想知道模型文件怎么从建模软件走到网页：<a href="./index.html?doc=workflow">从建模到上线</a>。</li>
+        <li>想查控制器每个成员的签名：<a href="./index.html?doc=models">API · 模型与动画</a>。</li>
+        <li>想理解相机、矩阵、投影这些底层原理：<a href="https://oi-contrib.github.io/VISLite/#/course/webgl-globe">VISLite 的 3D 地球贯通教程</a>。</li>
+    </ul>
+</article>

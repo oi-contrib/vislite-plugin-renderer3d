@@ -1,0 +1,145 @@
+<article class="doc-article" data-doc="performance">
+    <h1 id="performance">性能与规模化场景</h1>
+    <p class="lead">3D 页面卡，九成不是“显卡不行”，而是每帧做了不必要的事。这一章按“每帧的账”拆开讲，让你知道该从哪里省。</p>
+
+    <h2 id="frame-budget">第 01 章：一帧里发生了什么</h2>
+    <p>一次 <code>renderer.render()</code> 大致做四件事，顺序固定：</p>
+
+    <ol>
+        <li><strong>拼顶点。</strong>把场景里的柱体、点、线、网格、曲面展开成一个大顶点数组。这一步在 CPU，成本与顶点总数成正比。</li>
+        <li><strong>上传并绘制。</strong>所有无贴图图元写进同一块交错缓冲，然后按三角形、线、点分三段绘制，最多三次 draw call；带贴图的图元走另一条着色器路径，单独一批。</li>
+        <li><strong>投影。</strong>把每个图元的包围信息投到屏幕上，供 <code>hitTest</code> 使用。</li>
+        <li><strong>更新坐标轴文字。</strong>刻度标签用 DOM 覆盖层，数量很少。</li>
+    </ol>
+
+    <p>这里的关键结论：<strong>draw call 已经很少了，真正的成本在顶点数量和每帧重复的 CPU 工作</strong>。顶点数据目前是每帧整块上传（<code>DYNAMIC_DRAW</code>），静态场景也一样，所以减少顶点数比任何“少画几次”的技巧都有效。数组本身会复用，不会每次新建。</p>
+
+    <p>0.2.0 的新能力会在此之上加东西，开之前先知道它加的是哪一笔：<code>setShadow()</code> 会多一批影子三角形（每个不透明图元一套）；<code>width &gt; 1</code> 的折线在 CPU 侧展开成带状三角形，段数越多越贵；<code>addLabel()</code> 走 DOM 覆盖层，成本在浏览器排版而不是 GPU；<code>cull: true</code> 则是在拼顶点之前把完全出画的图元剔掉，图元越多越划算。</p>
+
+    <h2 id="vertex-cost">第 02 章：算清你的顶点预算</h2>
+    <p>数据可视化里，顶点数往往被低估。下面这几条经验值可以直接用来估：</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>图元</th><th>大致顶点数</th><th>放大它最贵的地方</th></tr></thead>
+            <tbody>
+                <tr><td><code>addBox</code></td><td>几十个</td><td>基本可以忽略，几千个柱体才是量级问题。</td></tr>
+                <tr><td><code>addPoint</code></td><td>每个点 1 个</td><td>十万级散点要评估，先用聚合或抽样看效果。</td></tr>
+                <tr><td><code>addLine</code></td><td>每个折点 1 个</td><td>轨迹线抽稀比加密更划算。</td></tr>
+                <tr><td><code>addSurface</code></td><td>网格交点数的 6 倍左右（两个三角形）</td><td>细分从 100×100 降到 60×60，顶点数直接砍掉六成。</td></tr>
+                <tr><td><code>addMesh</code> / 模型</td><td>也就是模型面数 × 3</td><td>模型减面比任何渲染技巧都有效。</td></tr>
+                <tr><td><code>addInstances</code></td><td>实例数 × 单份几何的顶点（加入时在 CPU 侧烘成一份网格）</td><td>省的是每个实例一份图元的管理与批次开销，不是顶点数；几百个相同物件仍要注意单份几何的细分。</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>曲面是最容易失控的一个。业务上 200×200 的网格看起来很“精细”，实际是八万个三角形；多数屏幕尺寸下 80×80 已经看不出差别。</p>
+
+    <h2 id="rebuild">第 03 章：能改就别重建</h2>
+    <p>最常见的性能事故，是在动画循环里 <code>begin()</code> 后把整个场景重新加一遍。这样每帧都要重新收集图元、重新拼装全部顶点。</p>
+
+    <p>正确的做法是：场景结构建一次，之后只改字段、只重绘。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">update.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">// 建一次，留句柄
+renderer.begin();
+const bar = renderer.addBox({ x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, color: "#4a90d9" });
+renderer.render();
+
+// 之后每帧只改数据
+function tick(value) {
+    renderer.update(bar, { height: value });   // 不改 kind，不动场景结构
+    renderer.render();
+}</pre>
+    </div>
+
+    <p><code>update(primitive, patch)</code> 会原地合并字段并清空拾取缓存，下一次 <code>render()</code> 按新字段重建批次；<code>remove()</code> 之后也不要再 <code>begin()</code>，场景里剩下的图元照旧可用。</p>
+
+    <p>需要整批替换数据时（例如换了数据集），<code>begin() + add*</code> 才是合理选择。判断标准很简单：<strong>图元个数和图元类型没变，就只 update。</strong></p>
+
+    <h2 id="dpr">第 04 章：像素比与尺寸</h2>
+    <p><code>dpr</code> 是可渲染像素相对 CSS 像素的倍数。它直接决定片元数量：<code>dpr: 2</code> 意味着大约四倍的像素填充。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">resize.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">const renderer = new Renderer3D(stage, {
+    dpr: Math.min(window.devicePixelRatio || 1, 2),   // 高分屏上别再翻倍
+    camera: { alpha: 30, beta: 45, distance: 6 }
+});
+
+const observer = new ResizeObserver(() => {
+    renderer.resize();       // 重新读容器尺寸、更新视口与相机宽高比
+    renderer.render();
+});
+observer.observe(stage);</pre>
+    </div>
+
+    <p>三条实践建议：<code>dpr</code> 上限压到 2，肉眼几乎看不出差别；<code>resize()</code> 只在尺寸真的变化时调用，不要每帧调；容器卸载时 <code>disconnect()</code> 观察器并 <code>renderer.dispose()</code>，否则重进页面会叠加多个画布与上下文。</p>
+
+    <h2 id="texture">第 05 章：贴图的隐藏成本</h2>
+    <p>贴图不改变顶点数，但它会把你从“无贴图批次”推到“带贴图批次”，并且多一次纹理采样。三条经验：</p>
+
+    <ul>
+        <li>贴图尺寸按实际显示面积给，不要把 4096 的图用在 200 像素的卡片上。</li>
+        <li>同一场景里尽量只用少量贴图，反复换图会打断批次。</li>
+        <li>纯色能表达的信息，不要用贴图表达。数据图里 95% 的柱体不需要贴图。</li>
+    </ul>
+
+    <h2 id="animation">第 06 章：动画与拾取的账</h2>
+    <p>骨骼动画是 CPU 密集的：每帧重算关节矩阵、重建蒙皮顶点。所以“同屏几个会动的模型”比“同屏几十个静态模型”更值得警惕。远处的角色可以 <code>pause()</code>，不可见的直接 <code>dispose()</code>。</p>
+
+    <p>拾取本身很便宜：投影结果是渲染器内部缓存的，随 <code>render()</code> 一起更新，<code>hitTest</code> 只做一次屏幕空间判定。但要注意两件事：</p>
+
+    <ul>
+        <li>每次 <code>update()</code> 或 <code>remove()</code> 都会清空拾取缓存，下一帧重新投影，这是必要开销，不是 bug。</li>
+        <li>不要在 <code>pointermove</code> 里无条件调用 <code>hitTest</code>。列表型的悬浮提示建议节流到 60ms 以上，或者干脆只在 <code>pointerup</code> 时命中。</li>
+    </ul>
+
+    <h2 id="measure">第 07 章：用数据说话</h2>
+    <p>不要凭感觉判断“是不是卡”。加十行代码就能得到每帧耗时，优化前后各跑一次，比任何猜测都可靠。</p>
+
+    <div class="code-card">
+        <div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-file">fps.js</span><span class="code-lang">JavaScript</span><button class="code-copy" type="button" data-copy>复制</button></div>
+<pre tag="javascript">let frames = 0;
+let since = performance.now();
+
+function frame(now) {
+    const start = performance.now();
+    renderer.render();                 // 或 controller.update + render
+    frames += 1;
+
+    if (now - since > 1000) {
+        console.log("fps", frames, "单帧 render 耗时", (performance.now() - start).toFixed(2), "ms");
+        frames = 0;
+        since = now;
+    }
+    requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);</pre>
+    </div>
+
+    <p>判断标准：单帧 <code>render()</code> 稳定在 4ms 以内，基本不会拖累 60fps；超过 8ms 就要回头看顶点数和是否在重建场景；忽高忽低通常是数据在每帧重新分配数组，检查有没有在循环里新建大数组。</p>
+
+    <h2 id="checklist">第 08 章：上线前过一遍</h2>
+    <ol>
+        <li>场景只构建一次，交互只走 <code>update()</code>。</li>
+        <li>曲面细分与模型面数按显示尺寸给，不按“看起来精细”给。</li>
+        <li><code>dpr</code> 有上限，<code>resize()</code> 由 <code>ResizeObserver</code> 触发。</li>
+        <li>贴图数量少、尺寸合理，纯色不用图。</li>
+        <li>动画模型数量可控，不可见时暂停或释放。</li>
+        <li>拾取有节流，不在高频事件里裸调；模型精确命中用 <code>raycast</code>、只在点击时调。</li>
+        <li>成片的相同物件走 <code>addInstances</code>，而不是循环 <code>addGeometry</code>。</li>
+        <li>阴影、雾、宽线、标签都是“加分项”，按需开；几百个标签或几千条宽线前先量一帧。</li>
+        <li>图元上千时考虑 <code>cull: true</code>；小场景保持默认关闭。</li>
+        <li>组件卸载时 <code>dispose()</code> 并断开观察器。</li>
+    </ol>
+
+    <h2 id="next">接着往下走</h2>
+    <ul>
+        <li>骨骼动画的完整流程：<a href="./index.html?doc=skinning">骨骼动画：让模型真正动起来</a>。</li>
+        <li>模型怎么来、怎么导出：<a href="./index.html?doc=workflow">从建模到上线</a>。</li>
+        <li>渲染管线的细节：<a href="./index.html?doc=rendering">渲染、投影与透明</a>。</li>
+    </ul>
+</article>
