@@ -1,6 +1,9 @@
 // @ts-nocheck —— 用例只保证运行行为，类型检查交给 src
 import { describe, expect, it } from "./support/unit"
+import geometry from "vislite/geometry"
 import Renderer3D from "../src/Renderer3D"
+import { buildAxes } from "../src/core/axes"
+import { worldBounds } from "../src/core/bounds"
 
 /**
  * Renderer3D 公共模块测试
@@ -50,6 +53,7 @@ function createWebGLEnv(width: number, height: number) {
         uniformMatrix4fv: [] as any[],
         uniform3f: [] as any[],
         uniform1f: [] as any[],
+        depthMask: [] as any[],
         deleteBuffer: [] as any[],
         deleteProgram: [] as any[]
     }
@@ -92,6 +96,9 @@ function createWebGLEnv(width: number, height: number) {
         compileShader: function () { },
         getShaderParameter: function () { return true },
         getShaderInfoLog: function () { return "" },
+        // VISLite 2.1.0 起 link 成功后会立即释放两个 shader 对象，mock 必须提供这两个方法
+        deleteShader: function () { },
+        detachShader: function () { },
         createProgram: function () { return program },
         attachShader: function () { },
         linkProgram: function () { },
@@ -134,6 +141,10 @@ function createWebGLEnv(width: number, height: number) {
         },
         clear: function (mask: number) {
             calls.clear.push(mask)
+        },
+        // 0.2.0 的渲染顺序会先画不透明、再关掉深度写入画半透明
+        depthMask: function (flag: boolean) {
+            calls.depthMask.push(flag)
         },
         enable: function () { },
         disable: function () { },
@@ -240,9 +251,10 @@ describe("Renderer3D WebGL", function () {
             ])
             expect(env.calls.bufferData.length).toBe(1)
             expect(env.calls.bufferData[0][1].length).toBe(31 * 11)
-            expect(env.calls.uniformMatrix4fv.length).toBe(1)
-            expect(env.calls.uniform3f.length).toBe(2)
-            expect(env.calls.uniform1f.length).toBe(3)
+            // 0.2.0 起三角形 / 线 / 点各有一份程序，uniform 按程序分别上传
+            expect(env.calls.uniformMatrix4fv.length).toBe(3)
+            expect(env.calls.uniform3f.length).toBe(3)
+            expect(env.calls.uniform1f.length).toBe(6)
         })
     })
 
@@ -659,6 +671,36 @@ describe("Renderer3D WebGL", function () {
         })
     })
 
+    it("buildAxes 默认让三条主轴在 (0,0,0) 相交，并只保留一个 0 标签", function () {
+        const axes = buildAxes({
+            x: { min: -1, max: 1, ticks: 3, label: "X" },
+            y: { min: -1, max: 1, ticks: 3, label: "Y" },
+            z: { min: -1, max: 1, ticks: 3, label: "Z" }
+        })
+        const hasLine = function (from: number[], to: number[]) {
+            const key = JSON.stringify([from, to])
+            return axes.lines.some(function (item) { return JSON.stringify(item.points) === key })
+        }
+
+        expect(hasLine([-1, 0, 0], [1, 0, 0])).toBe(true)
+        expect(hasLine([0, -1, 0], [0, 1, 0])).toBe(true)
+        expect(hasLine([0, 0, -1], [0, 0, 1])).toBe(true)
+        expect(axes.labels.filter(function (item) { return item.text === "0" }).length).toBe(1)
+        expect(axes.labels.filter(function (item) { return item.origin === true }).length).toBe(1)
+
+        const legacy = buildAxes({
+            origin: "min",
+            x: { min: -1, max: 1, ticks: 3 },
+            y: { min: -1, max: 1, ticks: 3 },
+            z: { min: -1, max: 1, ticks: 3 }
+        })
+        expect(legacy.lines.some(function (item) {
+            return JSON.stringify(item.points) === JSON.stringify([[-1, -1, -1], [1, -1, -1]])
+        })).toBe(true)
+        expect(legacy.labels.filter(function (item) { return item.text === "0" }).length).toBe(3)
+        expect(legacy.labels.some(function (item) { return item.origin === true })).toBe(false)
+    })
+
     it("addAxes 生成坐标轴折线，并在 render 后创建标签", function () {
         const env = createWebGLEnv(100, 50)
 
@@ -674,7 +716,7 @@ describe("Renderer3D WebGL", function () {
             expect(env.calls.drawArrays.filter(function (call) {
                 return call[0] === 1
             }).length).toBe(1)
-            expect((renderer as any).__axes.overlay.children.length).toBe(12)
+            expect((renderer as any).__axes.overlay.children.length).toBe(10)
         })
     })
 
@@ -695,6 +737,14 @@ describe("Renderer3D WebGL", function () {
                 renderer.update(mesh, { texture: {} as any })
             }).toThrow("uvs")
             expect(mesh.texture).toBeUndefined()
+
+            renderer.update(mesh, {
+                uvs: [[0, 0], [1, 0], [0, 1]],
+                texture: {} as any
+            })
+            expect(function () {
+                renderer.update(mesh, { uvs: undefined })
+            }).toThrow("uvs")
         })
     })
 
@@ -721,6 +771,86 @@ describe("Renderer3D WebGL", function () {
         })
     })
 
+    it("update 改 color 会同步 mesh / line 的逐顶点颜色", function () {
+        const env = createWebGLEnv(100, 50)
+
+        withFakeCanvas(env.canvas, function () {
+            const renderer = new Renderer3D(env.el, { width: 100, height: 50 })
+
+            renderer.begin().addMesh({
+                vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+                color: "#111111"
+            })
+            const mesh = renderer.lastPrimitive
+            if (!mesh || mesh.kind !== "mesh") throw new Error("mesh missing")
+
+            renderer.update(mesh, { color: "#ff0000" })
+            expect(mesh.colors.length).toBe(mesh.vertices.length)
+            expect(mesh.colors.every(function (color) { return color === "#ff0000" })).toBe(true)
+
+            renderer.addLine({ points: [[0, 0, 0], [1, 0, 0]], color: "#111111" })
+            const line = renderer.lastPrimitive
+            if (!line || line.kind !== "line") throw new Error("line missing")
+
+            renderer.update(line, { color: "#00ff00" })
+            expect(line.colors.length).toBe(line.points.length)
+            expect(line.colors.every(function (color) { return color === "#00ff00" })).toBe(true)
+        })
+    })
+
+    it("addGroup 以 position 为枢轴，支持嵌套、几何与实例", function () {
+        const env = createWebGLEnv(100, 50)
+
+        withFakeCanvas(env.canvas, function () {
+            const renderer = new Renderer3D(env.el, { width: 100, height: 50 })
+
+            const group = renderer.addGroup({ position: [0, 2, 0], rotation: [0, 0, 90] })
+            const box = group.addBox({ x: 1, y: 0, z: 0, width: 0.2, height: 1, depth: 0.2 })
+            expect(box.kind).toBe("box")
+            expect(box.x).toBe(0)
+            expect(box.transform!.position![0]).toBeCloseTo(0, 6)
+            expect(box.transform!.position![1]).toBeCloseTo(3, 6)
+
+            group.setRotation([0, 0, 0])
+            expect(box.transform!.position![0]).toBeCloseTo(1, 6)
+            expect(box.transform!.position![1]).toBeCloseTo(2, 6)
+
+            const mesh = group.addGeometry(geometry.box(1, 1, 1), { position: [1, 0, 0] })
+            expect(mesh.kind).toBe("mesh")
+            // 几何的本地 position 已烘焙进顶点，图元 transform 只承担 group 的枢轴平移。
+            expect(mesh.transform!.position![0]).toBeCloseTo(0, 6)
+            expect(mesh.transform!.position![1]).toBeCloseTo(2, 6)
+            expect(mesh.vertices[0][0]).toBeGreaterThan(0.4)
+
+            const arm = group.addGroup({ position: [0, 1, 0] })
+            const tip = arm.addBox({ x: 1, y: 0, z: 0, width: 0.1, height: 0.1, depth: 0.1 })
+            expect(tip.transform!.position![0]).toBeCloseTo(1, 6)
+            expect(tip.transform!.position![1]).toBeCloseTo(3, 6)
+
+            group.setRotation([0, 0, 90])
+            expect(tip.transform!.position![0]).toBeCloseTo(-1, 6)
+            expect(tip.transform!.position![1]).toBeCloseTo(3, 6)
+
+            const instanced = group.addInstances(geometry.box(1, 1, 1), [{ position: [0, 0, 0] }])
+            group.setPosition([2, 0, 0])
+            expect(instanced.transform!.position![0]).toBeCloseTo(2, 6)
+
+            // 父级非等比缩放 + 子级旋转会产生剪切，group 内部走矩阵，不能退化成 TRS。
+            const skewRoot = renderer.addGroup({ scale: [2, 1, 1] })
+            const skewChild = skewRoot.addGroup({ rotation: [0, 0, 45] })
+            const skewPoint = skewChild.addPoint({ x: 1, y: 0, z: 0 })
+            const skewBounds = worldBounds(skewPoint)!
+            expect((skewBounds.min[0] + skewBounds.max[0]) / 2).toBeCloseTo(Math.SQRT2, 5)
+            expect((skewBounds.min[1] + skewBounds.max[1]) / 2).toBeCloseTo(Math.SQRT2 / 2, 5)
+
+            skewRoot.clear()
+            group.clear()
+            expect(renderer.scene.primitives.length).toBe(0)
+            expect(group.children.length).toBe(0)
+            expect(arm.children.length).toBe(0)
+        })
+    })
+
     it("dispose 释放 GL 资源并清理画布缓存", function () {
         const env = createWebGLEnv(100, 50)
 
@@ -736,6 +866,58 @@ describe("Renderer3D WebGL", function () {
             expect(env.calls.deleteBuffer.length).toBe(1)
             expect(renderer.canvas).toBeNull()
             expect(renderer.gl).toBeNull()
+        })
+    })
+
+    it("高亮配置可以原样读回", function () {
+        const env = createWebGLEnv(100, 50)
+
+        withFakeCanvas(env.canvas, function () {
+            const renderer = new Renderer3D(env.el, { width: 100, height: 50 })
+
+            renderer.setHighlight({
+                hover: { amount: 0.4 },
+                select: { color: "#ffd166", grow: 0.02 },
+                redraw: false
+            })
+
+            const options = renderer.getHighlight()
+            expect(options.redraw).toBe(false)
+            expect(options.hover && options.hover.amount).toBe(0.4)
+            expect(options.hover && options.hover.toward).toBe("light")
+            expect(options.select && options.select.color).toBe("#ffd166")
+            expect(options.select && options.select.grow).toBe(0.02)
+        })
+    })
+
+    it("hover / select 传 false 或空对象即关闭", function () {
+        const env = createWebGLEnv(100, 50)
+
+        withFakeCanvas(env.canvas, function () {
+            const renderer = new Renderer3D(env.el, { width: 100, height: 50 })
+
+            renderer.setHighlight({ hover: { amount: 0.4 }, select: { amount: 0.4 }, redraw: false })
+            renderer.setHighlight({ hover: false, select: {}, redraw: false })
+
+            const options = renderer.getHighlight()
+            expect(options.hover).toBe(false)
+            expect(options.select).toBe(false)
+        })
+    })
+
+    it("begin() 重建后清空悬停与选中状态", function () {
+        const env = createWebGLEnv(100, 50)
+
+        withFakeCanvas(env.canvas, function () {
+            const renderer = new Renderer3D(env.el, { width: 100, height: 50 })
+
+            renderer.setHighlight({ hover: { amount: 0.4 }, redraw: false })
+            expect(renderer.getHover()).toBeNull()
+            expect(renderer.getSelect()).toBeNull()
+
+            renderer.begin()
+            expect(renderer.getHover()).toBeNull()
+            expect(renderer.getSelect()).toBeNull()
         })
     })
 })

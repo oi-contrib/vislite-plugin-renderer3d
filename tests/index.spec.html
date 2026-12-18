@@ -155,10 +155,11 @@
         <section>
             <h2>怎么用</h2>
             <ul>
-                <li>先执行 <code>npm test</code>，把用例打包成 <code>tests/dist/tests.js</code></li>
-                <li>然后直接双击 <code>tests/index.spec.html</code>，无需启动本地服务</li>
+                <li>推荐直接执行 <code>npm run test:serve</code>：会打包用例并起一个静态服务，控制台打印用例页地址</li>
+                <li>或者手动两步：先执行 <code>npm test</code>，把用例打包成 <code>tests/dist/tests.js</code>，再双击本页</li>
                 <li>改动用例时开 <code>npm run test:watch</code>，刷新页面即可看到新结果</li>
                 <li>定位失败用例：右上角面板显示用例名与错误信息，控制台有完整堆栈</li>
+                <li>注意 <code>npm test</code> 只负责打包，不判定结果——要看到「失败 0 个」才算通过</li>
             </ul>
             <p class="note">
                 WebGL 相关用例使用 mock 的 canvas / WebGL 上下文，不依赖真实显卡；

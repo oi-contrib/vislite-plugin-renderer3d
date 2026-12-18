@@ -94,6 +94,10 @@ describe("Camera3D", () => {
 
         expect(camera.project(1, 0, 0)[0]).toBeCloseTo(220, 8)
         expect(camera.project(1, 0, 0)[1]).toBeCloseTo(100, 8)
+
+        camera.setSize(0, 0)
+        expect(Number.isFinite(camera.project(1, 0, 0)[0])).toBe(true)
+        expect(Number.isFinite(camera.ray(0, 0).direction[0])).toBe(true)
     })
 
     it("正交相机使用 orthoSize 作为半高，并按视口宽高比展开", () => {
@@ -162,5 +166,20 @@ describe("Camera3D", () => {
         expect(second[0]).toBeCloseTo(first[0], 8)
         expect(second[1]).toBeCloseTo(first[1], 8)
         expect(camera.eye()[2]).toBeCloseTo(8, 8)
+    })
+
+    it("俯视时左右两侧的射线仍然分开，不会退化成同一条", () => {
+        const camera = new Camera3D({
+            center: [0, 0, 0],
+            distance: 5,
+            alpha: 90,
+            beta: 0
+        }).setSize(200, 100)
+
+        const left = camera.ray(0, 50)
+        const right = camera.ray(200, 50)
+
+        expect(right.direction[0] > left.direction[0]).toBe(true)
+        expect(Math.abs(right.direction[0] - left.direction[0]) > 0.01).toBe(true)
     })
 })
