@@ -1,8 +1,16 @@
 /* 首页首屏的实时 3D 场景：机房 glTF 模型、自动环绕和机柜悬浮检查。 */
 /* 线上（非 localhost / 127.0.0.1 / file:）统一走 jsDelivr CDN；本地开发优先读仓库产物，失败再回退 CDN。 */
-const CDN_VISLITE = "https://cdn.jsdelivr.net/npm/vislite@2.0.0/lib/index.umd.min.js";
-const CDN_RENDERER3D = "https://cdn.jsdelivr.net/npm/@vislite/renderer3d@0.1.0/dist/renderer3d.min.js";
-const CDN_GLTF = "https://cdn.jsdelivr.net/npm/@vislite/renderer3d@0.1.0/dist/gltf.min.js";
+/* 版本号只有一份：docs/assets/js/versions.js 的 window.DOCS_RUNTIME（和示例页、playground 共用）。 */
+const RUNTIME = window.DOCS_RUNTIME || { vislite: ["2.1.0", "2.0.0"], renderer3d: ["0.2.0", "0.1.0"] };
+
+function cdnUrl(pkg, version, path) {
+    return `https://cdn.jsdelivr.net/npm/${pkg}@${version}/${path}`;
+}
+
+// 每个包可能有多条 CDN 候选（新版 → 旧版），发版前新版还没上 npm 也能正常打开
+const CDN_VISLITE = RUNTIME.vislite.map((v) => cdnUrl("vislite", v, "lib/index.umd.min.js"));
+const CDN_RENDERER3D = RUNTIME.renderer3d.map((v) => cdnUrl("@vislite/renderer3d", v, "dist/renderer3d.min.js"));
+const CDN_GLTF = RUNTIME.renderer3d.map((v) => cdnUrl("@vislite/renderer3d", v, "dist/gltf.min.js"));
 const CABINET_PATTERN = /^cabinet-\d+$/;
 const HIGHLIGHT_COLOR = "#26c98a";
 
@@ -58,26 +66,29 @@ function loadImage(url) {
 
 async function ensureRuntime() {
     // 线上只走 CDN（GitHub Pages 仅发布 docs/，仓库根的 node_modules / dist 不会上线）；
-    // 本地开发优先使用仓库内依赖与本包产物，加载失败时再回退 CDN。
+    // 本地开发优先使用仓库内依赖与本包产物，docs 里还有一份 docs:vendor 同步过来的副本
+    // （docs 单独起静态服务时读不到仓库根的 node_modules / dist），最后才回退 CDN。
     const visliteSources = IS_LOCAL
         ? [
             new URL("node_modules/vislite/lib/index.umd.min.js", REPO_ROOT).href,
-            CDN_VISLITE
+            new URL("vislite.min.js", DOCS_VENDOR_DIR).href,
+            ...CDN_VISLITE
         ]
-        : [CDN_VISLITE];
+        : [...CDN_VISLITE];
     const rendererSources = IS_LOCAL
         ? [
             new URL("dist/renderer3d.min.js", REPO_ROOT).href,
-            CDN_RENDERER3D
+            new URL("renderer3d.min.js", DOCS_VENDOR_DIR).href,
+            ...CDN_RENDERER3D
         ]
-        : [CDN_RENDERER3D];
+        : [...CDN_RENDERER3D];
     const gltfSources = IS_LOCAL
         ? [
             new URL("gltf.min.js", DOCS_VENDOR_DIR).href,
             new URL("dist/gltf.min.js", REPO_ROOT).href,
-            CDN_GLTF
+            ...CDN_GLTF
         ]
-        : [CDN_GLTF];
+        : [...CDN_GLTF];
 
     if (!window.VISLiteRenderer3D || !window.VISLiteRenderer3D.Renderer3D) {
         await loadFirst(visliteSources);
@@ -179,10 +190,9 @@ export async function initHeroScene() {
 
     const modelUrl = projectUrl("./assets/machine-room/machineRoom.gltf");
     const hoverTextureUrl = projectUrl("./assets/machine-room/cabinet-hover.jpg");
+    // 相机、手势、取景都由 renderer3d 负责（内部是 vislite/camera + vislite/orbit），
+    // 这里只留首页自己的状态：是否正在拖、悬停到哪台机柜、上次操作时间。
     const state = {
-        alpha: 24,
-        beta: 32,
-        distance: 18,
         baseDistance: 18,
         dragging: false,
         hovered: null,
@@ -194,37 +204,32 @@ export async function initHeroScene() {
 
     let model = null;
 
-    function applyCamera() {
-        renderer.camera.alpha = state.alpha;
-        renderer.camera.beta = state.beta;
-        renderer.camera.distance = state.distance;
-    }
-
     function draw() {
-        applyCamera();
         renderer.render();
     }
 
+    // 取景：整机包围盒装进视口交给 renderer.fitView，
+    // 之后只做首页的构图微调（机房地面偏下，视点稍微压低）
     function fitView() {
         const bounds = boundsOfScene(renderer.scene.primitives);
         if (!Number.isFinite(bounds.min[0]) || !Number.isFinite(bounds.max[0])) return;
 
-        const width = Math.max(1, bounds.max[0] - bounds.min[0]);
-        const height = Math.max(1, bounds.max[1] - bounds.min[1]);
-        const aspect = Math.max(0.6, stage.clientWidth / Math.max(1, stage.clientHeight));
-        const fov = (renderer.camera.fov || 50) * Math.PI / 180;
-        const horizontalDistance = (width / 2) / (Math.tan(fov / 2) * aspect);
-        const verticalDistance = (height / 2) / Math.tan(fov / 2);
-        const distance = Math.max(horizontalDistance, verticalDistance, 10) * 1.56;
+        renderer.fitView(1.05);
+        renderer.camera.center[1] = Math.max(-2.5, bounds.min[1] - 2.0);
 
-        renderer.camera.center = [
-            (bounds.min[0] + bounds.max[0]) / 2,
-            // 机房地面占画面下方较多，视点稍微压低让模型整体居中。
-            Math.max(-2.5, bounds.min[1] - 2.0),
-            (bounds.min[2] + bounds.max[2]) / 2
-        ];
-        state.baseDistance = distance;
-        state.distance = distance;
+        state.baseDistance = renderer.camera.distance;
+        attachControls();
+    }
+
+    // 轨道手势直接接 vislite/orbit：缩放范围跟着取景距离走，首页不需要平移
+    function attachControls() {
+        renderer.attachControls({
+            rotateSpeed: 0.7,
+            pan: false,
+            damping: 0,
+            minDistance: state.baseDistance * 0.72,
+            maxDistance: state.baseDistance * 1.75
+        });
     }
 
     function nodePrimitives(nodeIndex) {
@@ -240,11 +245,23 @@ export async function initHeroScene() {
         return boundsOfScene(primitives);
     }
 
+    // 悬停只替换贴图引用再重绘，不重建场景：机房 100 个节点，逐次 begin() 会明显掉帧。
+    // 这里记下被改过的图元原始外观，移开时原样还原。
+    const originalLook = new Map();
+
     function highlightCabinet(nodeIndex) {
         const primitives = nodePrimitives(nodeIndex);
         if (!primitives.length) return;
 
         for (const primitive of primitives) {
+            if (!originalLook.has(primitive)) {
+                originalLook.set(primitive, {
+                    texture: primitive.texture,
+                    color: primitive.color,
+                    colors: primitive.colors
+                });
+            }
+
             if (state.hoverTexture) {
                 // 参考图二的绿色柜面：保留原始 UV，只替换成绿色机柜贴图。
                 primitive.texture = state.hoverTexture;
@@ -259,7 +276,18 @@ export async function initHeroScene() {
         }
     }
 
+    function restoreLook() {
+        originalLook.forEach(function (saved, primitive) {
+            primitive.texture = saved.texture;
+            primitive.color = saved.color;
+            primitive.colors = saved.colors;
+        });
+        originalLook.clear();
+    }
+
     function rebuild() {
+        // begin() 之后图元都是新对象，旧的外观快照直接作废
+        originalLook.clear();
         renderer.begin();
         if (model) {
             renderer.addModel(model);
@@ -310,8 +338,9 @@ export async function initHeroScene() {
         hideTooltip();
         if (stageBox && !state.dragging) stageBox.style.cursor = "auto";
         if (state.hovered === null) return;
+        restoreLook();
         state.hovered = null;
-        rebuild();
+        draw();
     }
 
     function hoverAt(clientX, clientY) {
@@ -327,8 +356,11 @@ export async function initHeroScene() {
         const nodeIndex = hit.userData.node;
         if (stageBox) stageBox.style.cursor = "pointer";
         if (nodeIndex !== state.hovered) {
+            // 只换被悬停那台的贴图，其余还原，然后原地重绘
+            restoreLook();
             state.hovered = nodeIndex;
-            rebuild();
+            highlightCabinet(nodeIndex);
+            draw();
         }
         showTooltip(nodeIndex, clientX - rect.left, clientY - rect.top, rect.width, rect.height);
     }
@@ -371,14 +403,29 @@ export async function initHeroScene() {
     if (stageBox) stageBox.style.cursor = "auto";
 
     let lastTick = performance.now();
+    // 相机被谁改都行（自动环绕 / orbitControl），这里只是「发现变了就重绘一帧」
+    const lastView = {
+        alpha: renderer.camera.alpha,
+        beta: renderer.camera.beta,
+        distance: renderer.camera.distance
+    };
     function autoRotate(now) {
         const delta = Math.min(48, now - lastTick);
         lastTick = now;
+        const camera = renderer.camera;
+
+        // 闲置时围绕机房缓慢环绕；拖拽中或鼠标悬浮到机柜时暂停，方便查看提示。
         if (!state.dragging && state.hovered === null && now - state.lastInteraction > 1400) {
-            // 围绕机房缓慢环绕；鼠标悬浮到机柜时暂停，方便查看提示。
-            state.beta = (state.beta + delta * 0.0016) % 360;
+            camera.beta = (camera.beta + delta * 0.0016) % 360;
+        }
+
+        if (camera.beta !== lastView.beta || camera.alpha !== lastView.alpha || camera.distance !== lastView.distance) {
+            lastView.beta = camera.beta;
+            lastView.alpha = camera.alpha;
+            lastView.distance = camera.distance;
             draw();
         }
+
         window.requestAnimationFrame(autoRotate);
     }
     window.requestAnimationFrame(autoRotate);
@@ -404,27 +451,23 @@ export async function initHeroScene() {
             clearHover();
         });
 
+        // 拖拽旋转、滚轮缩放由 renderer.attachControls()（vislite/orbit）处理，
+        // 这里只记「正在拖」，用来暂停自动环绕和换鼠标样式。
         stageBox.addEventListener("pointerdown", (event) => {
             state.dragging = true;
             state.lastX = event.clientX;
             state.lastY = event.clientY;
             state.lastInteraction = performance.now();
             stageBox.classList.add("is-dragging");
-            if (stageBox.setPointerCapture) stageBox.setPointerCapture(event.pointerId);
             clearHover();
             event.preventDefault();
         });
 
         window.addEventListener("pointermove", (event) => {
+            state.lastInteraction = performance.now();
             if (state.dragging) {
-                const dx = event.clientX - state.lastX;
-                const dy = event.clientY - state.lastY;
                 state.lastX = event.clientX;
                 state.lastY = event.clientY;
-                state.beta -= dx * 0.35;
-                state.alpha = Math.max(-68, Math.min(72, state.alpha + dy * 0.22));
-                state.lastInteraction = performance.now();
-                draw();
                 return;
             }
 
@@ -432,7 +475,6 @@ export async function initHeroScene() {
                 clearHover();
                 return;
             }
-            state.lastInteraction = performance.now();
             hoverAt(event.clientX, event.clientY);
         });
 
@@ -447,14 +489,5 @@ export async function initHeroScene() {
 
         window.addEventListener("pointerup", finishDrag);
         window.addEventListener("pointercancel", finishDrag);
-
-        stageBox.addEventListener("wheel", (event) => {
-            event.preventDefault();
-            const min = state.baseDistance * 0.72;
-            const max = state.baseDistance * 1.75;
-            state.distance = Math.max(min, Math.min(max, state.distance + event.deltaY * 0.02));
-            state.lastInteraction = performance.now();
-            draw();
-        }, { passive: false });
     }
 }

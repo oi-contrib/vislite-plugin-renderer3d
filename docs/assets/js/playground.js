@@ -1,5 +1,6 @@
 /* playground：代码编辑、Shader 高亮、iframe 预览通信。 */
 import { getExample, fullCode } from "./data/examples.js";
+import { codeColors } from "./theme.js?v=20261218docs19";
 
 export function initPlayground() {
     if (window.__renderer3dPlaygroundCleanup) {
@@ -22,12 +23,19 @@ export function initPlayground() {
     const meta = document.getElementById("preview-meta");
     const category = document.getElementById("preview-category");
     const crumbTitle = document.getElementById("crumb-title");
+    const stage = document.getElementById("preview-stage");
+    const placeholder = document.getElementById("preview-placeholder");
+    const stateTitle = document.getElementById("preview-state-title");
+    const stateDetail = document.getElementById("preview-state-detail");
+    const retryButton = document.getElementById("preview-retry");
     if (!input || !frame) return;
 
     const params = new URLSearchParams(window.location.search);
     const exampleId = params.get("example") || "bars";
     const example = getExample(exampleId);
-    const previewUrl = `./demo/api/renderer3d.html?embed=1&example=${encodeURIComponent(exampleId)}`;
+    const previewUrl = `./demo/api/renderer3d.html?embed=1&example=${encodeURIComponent(exampleId)}&v=20261218docs19`;
+    let previewReady = false;
+    let loadTimer = 0;
 
     document.title = `${example.title} · playground · @vislite/renderer3d`;
     title.textContent = example.title;
@@ -38,7 +46,7 @@ export function initPlayground() {
 
     const highlight = (source, target) => {
         if (window.Shader && window.Shader.toHTML) {
-            target.innerHTML = window.Shader.toHTML("javascript", source);
+            target.innerHTML = window.Shader.toHTML("javascript", source, codeColors());
         } else {
             target.textContent = source;
         }
@@ -53,6 +61,45 @@ export function initPlayground() {
     const setStatus = (message, kind) => {
         status.textContent = message;
         status.className = `run-status${kind ? ` is-${kind}` : ""}`;
+    };
+
+    const setPreviewState = (state, heading, detail) => {
+        if (!placeholder) return;
+        placeholder.hidden = state === "ready";
+        placeholder.classList.toggle("is-error", state === "error");
+        if (heading && stateTitle) stateTitle.textContent = heading;
+        if (detail && stateDetail) stateDetail.textContent = detail;
+        if (retryButton) retryButton.hidden = state !== "error";
+        if (runButton) runButton.disabled = state !== "ready";
+        if (stage) stage.setAttribute("aria-busy", state === "loading" ? "true" : "false");
+    };
+
+    const clearLoadTimer = () => {
+        if (loadTimer) {
+            window.clearTimeout(loadTimer);
+            loadTimer = 0;
+        }
+    };
+
+    const failPreview = (message) => {
+        clearLoadTimer();
+        previewReady = false;
+        setPreviewState("error", "预览没有启动", message);
+        modeChip.textContent = "不可用";
+        setStatus(message, "error");
+    };
+
+    const startPreview = () => {
+        clearLoadTimer();
+        previewReady = false;
+        setPreviewState("loading", "正在准备实时预览", "正在初始化 WebGL 场景，首次加载会编译着色器。");
+        modeChip.textContent = "准备中";
+        setStatus(`正在加载${example.title}…`);
+        loadTimer = window.setTimeout(() => {
+            if (!previewReady) {
+                failPreview("预览加载超时。请检查本地服务是否仍在运行，或重新加载预览。");
+            }
+        }, 12000);
     };
 
     const setTab = (name) => {
@@ -74,19 +121,20 @@ export function initPlayground() {
 
     const askPreview = (type, payload) => {
         try {
-            if (!frame.contentWindow) {
-                setStatus("预览尚未就绪，请稍候再运行。");
-                return false;
-            }
+            if (!frame.contentWindow) return false;
             frame.contentWindow.postMessage(Object.assign({ type }, payload || {}), "*");
             return true;
         } catch (error) {
-            setStatus(`预览通信失败：${error.message}`, "error");
+            failPreview(`预览通信失败：${error.message}`);
             return false;
         }
     };
 
     const runCode = () => {
+        if (!previewReady) {
+            setStatus("预览仍在加载，请稍候再运行。");
+            return;
+        }
         setStatus("正在运行…");
         askPreview("renderer3d:run", { code: input.value });
     };
@@ -114,16 +162,24 @@ export function initPlayground() {
     const onMessage = (event) => {
         const data = event.data || {};
         if (data.type === "renderer3d:probe-result") {
-            modeChip.textContent = data.mode;
+            clearLoadTimer();
+            previewReady = true;
+            setPreviewState("ready");
+            modeChip.textContent = data.mode || "WebGL";
             setStatus("预览已就绪，修改代码后点击运行。");
         } else if (data.type === "renderer3d:run-result") {
-            modeChip.textContent = data.mode;
-            if (data.ok) setStatus(`运行成功 · ${data.mode}`, "ok");
-            else setStatus(`运行失败 · ${data.error}`, "error");
+            modeChip.textContent = data.mode || modeChip.textContent;
+            if (data.ok) {
+                previewReady = true;
+                setPreviewState("ready");
+                setStatus(`运行成功 · ${data.mode || "WebGL"}`, "ok");
+            } else {
+                setStatus(`运行失败 · ${data.error}`, "error");
+            }
         }
     };
     const onFrameLoad = () => {
-        setStatus("正在检测预览…");
+        startPreview();
         askPreview("renderer3d:probe");
     };
     const onTabClick = (event) => {
@@ -136,21 +192,28 @@ export function initPlayground() {
         }
         paintCode();
     };
+    const onRetry = () => {
+        startPreview();
+        frame.src = `${previewUrl}&retry=${Date.now()}`;
+    };
 
     input.addEventListener("input", onInput);
     input.addEventListener("scroll", onScroll);
     input.addEventListener("keydown", onKeydown);
     runButton.addEventListener("click", runCode);
     frame.addEventListener("load", onFrameLoad);
+    if (retryButton) retryButton.addEventListener("click", onRetry);
     window.addEventListener("message", onMessage);
     window.addEventListener("theme:change", onThemeChange);
     for (const tab of tabs) tab.addEventListener("click", onTabClick);
 
     window.__renderer3dPlaygroundCleanup = () => {
+        clearLoadTimer();
         window.removeEventListener("message", onMessage);
         window.removeEventListener("theme:change", onThemeChange);
     };
 
+    startPreview();
     frame.src = previewUrl;
     paintCode();
 }

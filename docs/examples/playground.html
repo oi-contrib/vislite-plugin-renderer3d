@@ -2,10 +2,14 @@
 <section class="playground-wrap" id="playground">
     <div class="playground-head">
         <div class="playground-crumb">
-            <a href="./index.html?doc=examples">示例</a>
-            <span>/</span>
+            <a href="./index.html?doc=examples" class="playground-back">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                示例库
+            </a>
+            <span class="playground-sep">/</span>
             <h1 id="crumb-title">三维柱体阵列</h1>
         </div>
+        <span class="playground-mode"><i></i> 实时预览</span>
     </div>
 
     <div class="playground-grid">
@@ -17,7 +21,7 @@
                 </div>
                 <div class="code-tools">
                     <span class="code-lang-badge">JS</span>
-                    <button class="run-btn" type="button" id="run-code">
+                    <button class="run-btn" type="button" id="run-code" disabled>
                         <svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3.5 2.4 6 3.6-6 3.6Z" fill="currentColor"/></svg>
                         运行
                     </button>
@@ -41,21 +45,34 @@
         <section class="preview-pane" aria-label="实时预览">
             <div class="preview-head">
                 <div>
+                    <p class="preview-eyebrow">Live preview</p>
                     <h2 id="preview-title">三维柱体阵列</h2>
                     <p id="preview-meta">16 柱体 + 16 顶部散点</p>
                 </div>
                 <div class="preview-meta">
                     <span class="category-chip" id="preview-category">柱体</span>
-                    <span class="mode-chip" id="mode-chip">检测中…</span>
+                    <span class="mode-chip" id="mode-chip">准备中</span>
                 </div>
             </div>
 
-            <div class="preview-stage">
+            <div class="preview-stage" id="preview-stage" aria-busy="true">
                 <iframe id="preview-frame" title="Renderer3D 实时预览"></iframe>
+                <div class="preview-placeholder" id="preview-placeholder" role="status" aria-live="polite">
+                    <div class="preview-loader" aria-hidden="true">
+                        <span class="preview-loader-ring"></span>
+                        <svg viewBox="0 0 32 32" fill="none">
+                            <path d="M16 3.8 27 10v12L16 28.2 5 22V10Z" stroke="currentColor" stroke-width="1.3"/>
+                            <path d="M5 10l11 6.2L27 10M16 16.2v12" stroke="currentColor" stroke-width="1.3" opacity=".55"/>
+                        </svg>
+                    </div>
+                    <strong id="preview-state-title">正在准备实时预览</strong>
+                    <p id="preview-state-detail">正在初始化 WebGL 场景，首次加载会编译着色器。</p>
+                    <button class="preview-retry" type="button" id="preview-retry" hidden>重新加载预览</button>
+                </div>
             </div>
 
             <div class="preview-foot">
-                <span class="run-status" id="run-status">正在准备预览…</span>
+                <span class="run-status" id="run-status" aria-live="polite">正在加载场景…</span>
                 <span>拖动旋转 · 滚轮缩放 · 点击拾取</span>
             </div>
         </section>
