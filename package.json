@@ -1,6 +1,6 @@
 {
   "name": "@vislite/renderer3d",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "VISLite 3D 渲染器插件",
   "main": "./dist/renderer3d.min.js",
   "module": "./dist/renderer3d.esm.min.mjs",
@@ -17,7 +17,6 @@
       "import": "./dist/gltf.esm.min.mjs",
       "default": "./dist/gltf.min.js"
     },
-    "./*": "./*",
     "./obj": {
       "types": "./types/obj.d.ts",
       "import": "./dist/obj.esm.min.mjs",
@@ -32,7 +31,8 @@
       "types": "./types/ply.d.ts",
       "import": "./dist/ply.esm.min.mjs",
       "default": "./dist/ply.min.js"
-    }
+    },
+    "./*": "./*"
   },
   "unpkg": "./dist/renderer3d.min.js",
   "jsdelivr": "./dist/renderer3d.min.js",
@@ -41,6 +41,7 @@
     "src",
     "types",
     "README.md",
+    "README-en.md",
     "LICENSE",
     "AUTHORS.txt",
     "CHANGELOG"
@@ -51,6 +52,7 @@
     "typecheck": "tsc --noEmit",
     "test": "rollup --config ./tests/rollup.config.js",
     "test:watch": "rollup --config ./tests/rollup.config.js -w",
+    "test:serve": "npm test && node ./scripts/serve-tests.mjs",
     "docs:vendor": "node ./scripts/docs-vendor.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run docs:vendor && npm run build"
   },
@@ -72,7 +74,7 @@
   "license": "MIT",
   "sideEffects": false,
   "peerDependencies": {
-    "vislite": "^2.0.0"
+    "vislite": "^2.1.0-alpha.0"
   },
   "devDependencies": {
     "@oipage/cli": "^1.0.0-alpha.1",
@@ -84,6 +86,8 @@
     "rollup": "^3.20.6",
     "terser": "^5.17.1",
     "tslib": "^2.5.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vislite": "file:../VISLite-dev"
   }
 }
+
