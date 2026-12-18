@@ -1,14 +1,20 @@
 import { getWebGLContext } from "vislite"
+import orbitControl from "vislite/orbit"
 
 import Camera3D from "./core/camera"
 import Scene3D from "./core/scene"
+import Group3D from "./core/group"
 import { buildAxes } from "./core/axes"
 import AxesOverlay from "./core/axes-overlay"
+import LabelOverlay from "./core/labels"
 import WebGLBatch from "./core/webgl-batch"
 import TexturedBatch from "./core/textured-batch"
-import { hitTest as hitTestProjected, projectScene } from "./core/hit"
+import { hitTest as hitTestProjected, projectScene, raycast as raycastScene } from "./core/hit"
 import { addModelToScene } from "./core/model"
 import ModelAnimationController from "./core/animation"
+import { boundsOfPoints, worldBounds } from "./core/bounds"
+import { resolveHighlight } from "./core/highlight"
+import type { HighlightStyleType } from "./core/highlight"
 
 import type Renderer3DType from "../types/Renderer3D"
 import type {
@@ -22,16 +28,28 @@ import type {
     Renderer3DSurfaceOptionsType,
     Renderer3DModelOptionsType,
     Renderer3DHitType,
+    Renderer3DGeometryOptionsType,
+    Renderer3DInstancesOptionsType,
+    Renderer3DInstanceType,
+    Renderer3DGroupOptionsType,
+    Renderer3DLabelOptionsType,
+    Renderer3DFogOptionsType,
+    Renderer3DShadowOptionsType,
+    Renderer3DControlsOptionsType,
+    Renderer3DHighlightOptionsType,
+    Renderer3DHighlightStyleType,
     Scene3DPrimitiveType
 } from "../types/Renderer3D"
 import type { ProjectedItem } from "./core/hit"
 import type { ModelAssetType } from "../types/ModelAsset"
+import type { GeometryDataType } from "./core/geometry"
 
 /**
  * WebGL 批次渲染器：
  * - 场景只收集图元，顶点拼装由 core/vertex-batch 负责；
  * - 拾取由 core/hit 负责，只缓存柱体与散点；
- * - 坐标轴文字用 DOM overlay，避免在 WebGL 里生成文字纹理。
+ * - 相机、轨道交互、拾取数学、颜色都来自 vislite，渲染器本身只做场景与批次。
+ * - 坐标轴与标签文字用 DOM overlay，避免在 WebGL 里生成文字纹理。
  */
 class Renderer3D implements Renderer3DType {
 
@@ -48,15 +66,35 @@ class Renderer3D implements Renderer3DType {
     scene: Scene3D = new Scene3D()
     light = { ambient: 0.55, intensity: 0.65, direction: [0.4, 0.75, 0.5], color: [1, 1, 1] }
 
+    /** 视锥剔除开关，默认关闭；打开后完全出画的图元不再进缓冲 */
+    cull: boolean = false
+
     private __batch: WebGLBatch | null = null
     private __texturedBatch: TexturedBatch | null = null
     private __projected: ProjectedItem[] = []
+    private __projectedSceneVersion: number = -1
+    private __projectedCameraMatrix: number[] | null = null
 
     private __axes: AxesOverlay | null = null
+    private __labels: LabelOverlay | null = null
+
+    private __fog: Renderer3DFogOptionsType | null = null
+    private __shadow: Renderer3DShadowOptionsType | null = null
+    private __controls: { destroy(): void, enable(): any, disable(): any } | null = null
+
+    /** 高亮样式（已归一化），null 表示这一类不做任何改动 */
+    private __hoverStyle: HighlightStyleType | null = null
+    private __selectStyle: HighlightStyleType | null = null
+    private __highlightRedraw: boolean = true
+
+    private __hoverPrim: Scene3DPrimitiveType | null = null
+    private __hoverHit: Renderer3DHitType | null = null
+    private __selectPrim: Scene3DPrimitiveType | null = null
+    private __selectHit: Renderer3DHitType | null = null
 
     constructor(el: HTMLElement, options: Renderer3DOptionsType = {}) {
         if (!el) {
-            throw new Error("VISLite Renderer3D:The mount point requires an HTMLElement type but encountered null.")
+            throw new Error("VISLite Renderer3D:The mount point requires an HTMLElementType but encountered null.")
         }
 
         this.el = el
@@ -73,6 +111,10 @@ class Renderer3D implements Renderer3DType {
 
         if (options.light) this.setLight(options.light)
 
+        if (options.fog) this.setFog(options.fog)
+        if (options.shadow) this.setShadow(options.shadow)
+        if (options.cull !== undefined) this.cull = options.cull === true
+
         try {
             this.initWebGL(options)
         } catch (error) {
@@ -84,8 +126,17 @@ class Renderer3D implements Renderer3DType {
             delete (this.el as any)._vislite_webgl_canvas_
 
             this.dispose()
+
+            // 真正的失败原因（例如 WebGL 上下文创建失败）先打到控制台，方便排查
+            if (typeof console !== "undefined" && console.error) console.error(error)
+
             throw new Error("VISLite Renderer3D: WebGL is not available. " +
                 "This renderer no longer falls back to Canvas; check the device/browser WebGL support.")
+        }
+
+        // 构造参数里给了 controls 就直接挂上鼠标交互
+        if (options.controls) {
+            this.attachControls(options.controls === true ? {} : options.controls)
         }
     }
 
@@ -97,7 +148,8 @@ class Renderer3D implements Renderer3DType {
             context: options.context || {
                 alpha: true,
                 antialias: true,
-                premultipliedAlpha: false
+                premultipliedAlpha: false,
+                preserveDrawingBuffer: true
             }
         })
 
@@ -134,6 +186,7 @@ class Renderer3D implements Renderer3DType {
         }
 
         if (this.__axes) this.__axes.resize(nextWidth, nextHeight)
+        if (this.__labels) this.__labels.resize(nextWidth, nextHeight)
 
         return this
     }
@@ -141,7 +194,13 @@ class Renderer3D implements Renderer3DType {
     begin() {
         this.scene.clear()
         this.__projected = []
+        // 场景重建后旧的图元引用已经失效，顺手清掉高亮状态
+        this.__hoverPrim = null
+        this.__hoverHit = null
+        this.__selectPrim = null
+        this.__selectHit = null
         if (this.__axes) this.__axes.clear()
+        if (this.__labels) this.__labels.clear()
         return this
     }
 
@@ -170,6 +229,31 @@ class Renderer3D implements Renderer3DType {
         return this
     }
 
+    /**
+     * 加入一份 vislite/geometry 几何（box / sphere / cone / capsule / tube / lathe / torusKnot / heightmap…）
+     * options 里可以直接给 transform：{ position, rotation, scale }，不必自己算顶点坐标。
+     */
+    addGeometry(source: GeometryDataType, options: Renderer3DGeometryOptionsType = {}) {
+        this.scene.addGeometry(source, options)
+        return this
+    }
+
+    /**
+     * 同一份几何铺多个实例（林海、塔群、护栏这类重复结构），一次 draw call 画完。
+     */
+    addInstances(source: GeometryDataType, instances: Renderer3DInstanceType[], options: Renderer3DInstancesOptionsType = {}) {
+        this.scene.addInstances(source, instances, options)
+        return this
+    }
+
+    /**
+     * 建一个可复用的枢轴 / 分组。position 就是枢轴，组内子图元用本地坐标添加；
+     * 之后改 group 的 rotation / scale，整组零件会绕枢轴一起动，适合关节、车门、机械臂。
+     */
+    addGroup(options: Renderer3DGroupOptionsType = {}) {
+        return new Group3D(this, options)
+    }
+
     /** 最近一次 add 方法产生的图元，便于保存句柄后更新或删除。 */
     get lastPrimitive(): Scene3DPrimitiveType | null {
         const primitives = this.scene.primitives
@@ -190,23 +274,48 @@ class Renderer3D implements Renderer3DType {
         }
 
         if (primitive.kind === "mesh") {
-            const nextTexture = (patch as any).texture !== undefined
+            // 用 in 判断字段是否被显式传入：texture: undefined 表示移除贴图，
+            // 而 uvs: undefined 仍应视为“改成了没有 UV”，不能回退到旧值。
+            const nextTexture = "texture" in (patch as any)
                 ? (patch as any).texture
                 : primitive.texture
-            const nextUvs = (patch as any).uvs !== undefined
+            const nextUvs = "uvs" in (patch as any)
                 ? (patch as any).uvs
                 : primitive.uvs
             if (nextTexture && !nextUvs) {
                 throw new Error("Renderer3D.update: mesh uvs are required when texture is provided.")
+            }
+            if (nextTexture && nextUvs && (patch as any).vertices !== undefined &&
+                nextUvs.length !== (patch as any).vertices.length) {
+                throw new Error("Renderer3D.update: mesh uvs must match vertices when texture is provided.")
             }
         }
 
         Object.assign(primitive, patch)
         if (patch.opacity !== undefined) {
             const opacity = Number(patch.opacity)
-            primitive.opacity = opacity < 0 ? 0 : (opacity > 1 ? 1 : opacity)
+            primitive.opacity = !Number.isFinite(opacity)
+                ? 1
+                : (opacity < 0 ? 0 : (opacity > 1 ? 1 : opacity))
         }
 
+        // mesh / line 的颜色存在逐顶点 colors 里；只改 color 时必须同步铺开，
+        // 否则渲染仍会优先读到旧的 colors，页面上看不到变化。
+        if (!(patch as any).colors) {
+            if (primitive.kind === "mesh" &&
+                ((patch as any).color !== undefined || (patch as any).vertices !== undefined)) {
+                primitive.colors = primitive.vertices.map(function () { return primitive.color })
+            } else if (primitive.kind === "line" && (patch as any).color !== undefined) {
+                primitive.colors = primitive.points.map(function () { return primitive.color })
+            }
+        }
+
+        // 改了顶点就必须重算本地包围盒，否则 fitView / hover 预筛还在用旧范围。
+        if (primitive.kind === "mesh" && Array.isArray((patch as any).vertices)) {
+            primitive.bounds = boundsOfPoints(primitive.vertices)
+        }
+
+        this.scene.touch()
         this.__projected = []
         return this
     }
@@ -219,7 +328,17 @@ class Renderer3D implements Renderer3DType {
             : primitives.indexOf(primitiveOrIndex)
 
         if (index >= 0 && index < primitives.length) {
+            const removed = primitives[index]
             primitives.splice(index, 1)
+            if (this.__hoverPrim === removed) {
+                this.__hoverPrim = null
+                this.__hoverHit = null
+            }
+            if (this.__selectPrim === removed) {
+                this.__selectPrim = null
+                this.__selectHit = null
+            }
+            this.scene.touch()
             this.__projected = []
         }
         return this
@@ -261,6 +380,98 @@ class Renderer3D implements Renderer3DType {
             fontSize: options.fontSize || 11
         })
 
+        return this
+    }
+
+    /**
+     * 加一条正对屏幕的文字标签（billboard 文字），位置是三维世界坐标。
+     * 不会清空已有图元；每帧由 render() 更新位置。
+     */
+    addLabel(text: string, options: Renderer3DLabelOptionsType = {}) {
+        if (!this.__labels) {
+            this.__labels = new LabelOverlay(this.el, this.width, this.height)
+        }
+
+        this.__labels.add({
+            text: text,
+            x: options.x || 0,
+            y: options.y || 0,
+            z: options.z || 0,
+            color: options.color,
+            fontSize: options.fontSize,
+            background: options.background,
+            offset: options.offset,
+            clip: options.clip,
+            userData: options.userData
+        })
+
+        return this
+    }
+
+    /** 清空全部标签 */
+    clearLabels() {
+        if (this.__labels) this.__labels.clear()
+        return this
+    }
+
+    /**
+     * 挂上鼠标/触摸轨道交互（基于 vislite/orbit）。
+     * 默认关闭惯性阻尼；想更"滑"一点就传 { damping: 0.1 }。
+     */
+    attachControls(options: Renderer3DControlsOptionsType = {}) {
+        if (this.__controls) this.__controls.destroy()
+
+        this.__controls = orbitControl(this.el, this.camera, options)
+        return this
+    }
+
+    /** 卸掉轨道交互 */
+    detachControls() {
+        if (this.__controls) {
+            this.__controls.destroy()
+            this.__controls = null
+        }
+        return this
+    }
+
+    /** 按当前场景内容自动定位相机（把整幅画面装进视口） */
+    fitView(padding: number = 1.2) {
+        const min = [Infinity, Infinity, Infinity]
+        const max = [-Infinity, -Infinity, -Infinity]
+
+        this.camera.update()
+
+        for (let i = 0; i < this.scene.primitives.length; i++) {
+            const primitive = this.scene.primitives[i]
+            const bounds = primitiveBounds(primitive)
+            if (!bounds) continue
+
+            for (let c = 0; c < 3; c++) {
+                if (bounds.min[c] < min[c]) min[c] = bounds.min[c]
+                if (bounds.max[c] > max[c]) max[c] = bounds.max[c]
+            }
+        }
+
+        if (min[0] === Infinity) return this
+
+        this.camera.fit(min, max, padding)
+        return this
+    }
+
+    /** 导出当前画面为 dataURL（内部会先渲染一帧，保证拿到的是最新内容） */
+    toDataURL(type?: string, quality?: number) {
+        this.render()
+        if (!this.canvas) return ""
+        return this.canvas.toDataURL(type || "image/png", quality)
+    }
+
+    setFog(fog?: Renderer3DFogOptionsType | null) {
+        this.__fog = fog || null
+        return this
+    }
+
+    setShadow(shadow?: Renderer3DShadowOptionsType | null) {
+        this.__shadow = shadow || null
         return this
     }
 
@@ -319,14 +530,25 @@ class Renderer3D implements Renderer3DType {
     private renderWebGL() {
         if (!this.__batch) return
 
-        this.__batch.render(this.scene, this.camera, this.light, this.dpr)
+        this.__batch.render(this.scene, this.camera, this.light, this.dpr, {
+            fog: this.__fog,
+            shadow: this.__shadow,
+            cull: this.cull,
+            width: this.width,
+            height: this.height,
+            style: this.__styleOf.bind(this)
+        })
+
         if (this.__hasTextured() && this.gl) {
             if (!this.__texturedBatch) this.__texturedBatch = new TexturedBatch(this.gl)
-            this.__texturedBatch.render(this.scene, this.camera, this.light)
+            this.__texturedBatch.render(this.scene, this.camera, this.light, this.__styleOf.bind(this))
         }
 
         this.__projected = projectScene(this.scene, this.camera)
+        this.__projectedSceneVersion = this.scene.version
+        this.__projectedCameraMatrix = this.camera.matrix().slice()
         if (this.__axes) this.__axes.update(this.camera, this.scene)
+        if (this.__labels) this.__labels.update(this.camera)
     }
 
     project(x: number, y: number, z: number) {
@@ -335,11 +557,145 @@ class Renderer3D implements Renderer3DType {
     }
 
     hitTest(x: number, y: number): Renderer3DHitType | null {
+        const matrix = this.camera.matrix()
+        if (this.__projectedSceneVersion !== this.scene.version ||
+            !sameMatrix(this.__projectedCameraMatrix, matrix)) {
+            this.__projected = projectScene(this.scene, this.camera)
+            this.__projectedSceneVersion = this.scene.version
+            this.__projectedCameraMatrix = matrix.slice()
+        }
+
         return hitTestProjected(this.__projected, x, y, this.camera)
+    }
+
+    /**
+     * 精确射线拾取：从相机穿过屏幕点打一条射线，返回最近的三角面交点。
+     * 需要交点世界坐标、或者要做"点击地面确定位置"时用它；
+     * 只是悬停高亮用 hitTest 更快。
+     */
+    raycast(x: number, y: number): Renderer3DHitType | null {
+        this.camera.update()
+        return raycastScene(this.scene, this.camera, x, y)
+    }
+
+    /**
+     * 配置悬停 / 选中的高亮样式。
+     *
+     * ```js
+     * renderer.setHighlight({ hover: { amount: 0.4 }, select: { color: "#ffd166", grow: 0.02 } })
+     * renderer.setHighlight({ hover: false, select: false })   // 完全不要高亮
+     * ```
+     *
+     * 每一项都是可选的：只改颜色就传 amount / color，只想"浮起来"就传 grow，
+     * 想弱化就传 opacity，什么都不传等价于不改样式。
+     */
+    setHighlight(options: Renderer3DHighlightOptionsType = {}) {
+        if (options.redraw !== undefined) this.__highlightRedraw = options.redraw !== false
+
+        if (options.hover !== undefined) {
+            this.__hoverStyle = resolveHighlight(options.hover)
+            // 关掉高亮后，旧的悬停状态就没有意义了
+            if (!this.__hoverStyle) this.__hoverPrim = null
+        }
+
+        if (options.select !== undefined) {
+            this.__selectStyle = resolveHighlight(options.select)
+            if (!this.__selectStyle) this.__selectPrim = null
+        }
+
+        if (this.__highlightRedraw && (options.hover !== undefined || options.select !== undefined)) {
+            this.render()
+        }
+
+        return this
+    }
+
+    getHighlight(): Renderer3DHighlightOptionsType {
+        return {
+            hover: toHighlightOptions(this.__hoverStyle),
+            select: toHighlightOptions(this.__selectStyle),
+            redraw: this.__highlightRedraw
+        }
+    }
+
+    /**
+     * 悬停命中：坐标是相对画布的像素坐标。
+     * 命中后按 hover 样式重绘，返回命中信息；没配 hover 样式时只做命中、不动画面。
+     */
+    hover(x: number, y: number): Renderer3DHitType | null {
+        const hit = this.hitTest(x, y)
+        const primitive = hit && hit.primitive ? hit.primitive : null
+
+        if (primitive !== this.__hoverPrim) {
+            this.__hoverPrim = primitive
+            this.__hoverHit = hit
+            if (this.__highlightRedraw) this.render()
+        } else {
+            this.__hoverHit = hit
+        }
+
+        return hit
+    }
+
+    clearHover() {
+        if (this.__hoverPrim) {
+            this.__hoverPrim = null
+            this.__hoverHit = null
+            if (this.__highlightRedraw) this.render()
+        }
+        return this
+    }
+
+    getHover(): Scene3DPrimitiveType | null {
+        return this.__hoverPrim
+    }
+
+    /** 当前悬停的完整命中信息（包含 point / segmentIndex / instanceIndex 等） */
+    getHoverHit(): Renderer3DHitType | null {
+        return this.__hoverHit
+    }
+
+    /** 选中命中：和 hover 一样是屏幕坐标，选中样式优先于悬停样式 */
+    select(x: number, y: number): Renderer3DHitType | null {
+        const hit = this.hitTest(x, y)
+
+        // 点空白处取消选中，方便做"点外面收起"
+        this.__selectPrim = hit && hit.primitive ? hit.primitive : null
+        this.__selectHit = hit
+
+        if (this.__highlightRedraw) this.render()
+        return hit
+    }
+
+    clearSelect() {
+        if (this.__selectPrim) {
+            this.__selectPrim = null
+            this.__selectHit = null
+            if (this.__highlightRedraw) this.render()
+        }
+        return this
+    }
+
+    getSelect(): Scene3DPrimitiveType | null {
+        return this.__selectPrim
+    }
+
+    /** 当前选中的完整命中信息（包含 point / segmentIndex / instanceIndex 等） */
+    getSelectHit(): Renderer3DHitType | null {
+        return this.__selectHit
+    }
+
+    /** 给批次用的样式解析：选中的图元优先，其次悬停 */
+    private __styleOf(primitive: Scene3DPrimitiveType): HighlightStyleType | null {
+        if (primitive === this.__selectPrim && this.__selectStyle) return this.__selectStyle
+        if (primitive === this.__hoverPrim && this.__hoverStyle) return this.__hoverStyle
+        return null
     }
 
     dispose() {
         const gl = this.gl
+
+        this.detachControls()
 
         if (this.__batch) {
             this.__batch.dispose()
@@ -353,6 +709,10 @@ class Renderer3D implements Renderer3DType {
         if (this.__axes) {
             this.__axes.dispose()
             this.__axes = null
+        }
+        if (this.__labels) {
+            this.__labels.dispose()
+            this.__labels = null
         }
 
         if (this.canvas) {
@@ -380,4 +740,34 @@ class Renderer3D implements Renderer3DType {
     }
 }
 
+/** 把归一化后的高亮样式还原成用户可见的配置对象（null 字段不输出） */
+function toHighlightOptions(style: HighlightStyleType | null) {
+    if (!style) return false as const
+
+    const options: Renderer3DHighlightStyleType = {}
+
+    if (style.color) options.color = style.color
+    if (style.opacity !== null) options.opacity = style.opacity
+    if (style.grow > 0) options.grow = style.grow
+    if (style.size > 0) options.size = style.size
+    options.amount = style.amount
+    options.toward = style.toward
+
+    return options
+}
+/** 图元的世界轴对齐包围盒（含 transform） */
+function primitiveBounds(primitive: Scene3DPrimitiveType): { min: number[], max: number[] } | null {
+    return worldBounds(primitive)
+}
+
+function sameMatrix(a: number[] | null, b: number[] | null): boolean {
+    if (!a || !b || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) {
+        if (Math.abs(a[i] - b[i]) > 1e-6) return false
+    }
+    return true
+}
+
+
 export default Renderer3D
+

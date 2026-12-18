@@ -23,7 +23,19 @@ export type {
     Renderer3DLightOptionsType,
     Renderer3DOptionsType,
     Renderer3DHitType,
+    Renderer3DTransformType,
+    Renderer3DGeometryDataType,
+    Renderer3DGeometryOptionsType,
+    Renderer3DInstanceType,
+    Renderer3DInstancesOptionsType,
+    Renderer3DGroupOptionsType,
+    Renderer3DGroupType,
+    Renderer3DLabelOptionsType,
+    Renderer3DFogOptionsType,
+    Renderer3DShadowOptionsType,
+    Renderer3DControlsOptionsType,
     NewRenderer3DType
 } from "../types/Renderer3D"
 
 export type { default as Renderer3DType } from "../types/Renderer3D"
+
