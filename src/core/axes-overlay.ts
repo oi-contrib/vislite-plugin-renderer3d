@@ -84,7 +84,8 @@ export default class AxesOverlay {
             }
 
             // 文字层始终在画布上方；被不透明模型挡住的刻度要按深度主动隐藏。
-            if (eye && isPointOccluded(scene!, eye, item.position as [number, number, number])) {
+            // 原点 (0,0,0) 是坐标系的基准，即使被模型包住也保留，避免原点消失。
+            if (eye && !item.origin && isPointOccluded(scene!, eye, item.position as [number, number, number])) {
                 node.style.display = "none"
                 continue
             }
