@@ -2,22 +2,27 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>文档 · @vislite/renderer3d</title>
     <meta name="description" content="Renderer3D 文档：概览、核心概念、渲染投影与透明、交互与 API 参考。">
-    <meta name="theme-color" content="#20242a">
-    <link rel="icon" href="./assets/favicon.svg?v=20261127icon2" type="image/svg+xml">
+    <meta name="theme-color" content="#171a1f">
+    <link rel="icon" href="./assets/favicon.svg?v=20261218icon1" type="image/svg+xml">
     <script>
         try {
             var saved = localStorage.getItem("renderer3d-docs-theme");
             if (saved === "dark" || saved === "light") {
                 document.documentElement.setAttribute("data-theme", saved);
             }
+            var bootDoc = new URLSearchParams(location.search).get("doc") || "overview";
+            if (bootDoc === "examples" || bootDoc === "playground") {
+                document.documentElement.classList.add("doc-showcase-boot");
+            }
         } catch (e) { }
     </script>
-    <link rel="stylesheet" href="./assets/css/docs.css?v=20261127a12">
-    <link rel="stylesheet" href="./assets/css/examples.css?v=20261127webp1">
-    <link rel="stylesheet" href="./assets/css/playground.css">
+    <link rel="stylesheet" href="./assets/css/docs.css?v=20261218docs19">
+    <link rel="stylesheet" href="./assets/css/examples.css?v=20261218docs19">
+    <link rel="stylesheet" href="./assets/css/playground.css?v=20261218docs19">
     <style>
         html { scroll-padding-top: 82px; }
         body.docs-single { --header-h: 64px; --subnav-h: 0px; }
@@ -27,7 +32,7 @@
 <header class="docs-topbar">
     <div class="docs-topbar-inner">
         <a class="brand" href="./home.html" aria-label="renderer3d 文档首页">
-            <img class="brand-mark" src="./assets/logo.svg" alt="" aria-hidden="true" width="64" height="64">
+            <img class="brand-mark" src="./assets/logo.svg?v=20261218icon1" alt="" aria-hidden="true" width="64" height="64">
             <span class="brand-name">@vislite/renderer3d</span>
         </a>
 
@@ -106,8 +111,25 @@
             <span class="sep">/</span>
             <span>快速开始</span>
         </nav>
-        <div class="doc-body" id="doc-body">
-            <p class="doc-placeholder">正在加载文档…</p>
+        <div class="doc-body" id="doc-body" aria-busy="true">
+            <div class="doc-skeleton" aria-hidden="true">
+                <span class="sk-line sk-kicker"></span>
+                <span class="sk-line sk-title"></span>
+                <span class="sk-line sk-title sk-title-short"></span>
+                <span class="sk-line sk-lead"></span>
+                <span class="sk-line"></span>
+                <span class="sk-line"></span>
+                <span class="sk-line sk-80"></span>
+                <div class="sk-block"></div>
+                <span class="sk-line sk-60"></span>
+                <span class="sk-line"></span>
+            </div>
+            <div class="sk-card-grid" aria-hidden="true">
+                <div class="sk-card"></div>
+                <div class="sk-card"></div>
+                <div class="sk-card"></div>
+            </div>
+            <span class="sr-only">正在加载文档…</span>
         </div>
     </main>
 
@@ -120,7 +142,7 @@
 <footer class="site-footer" id="site-footer">
     <div class="footer-inner">
         <a class="brand" href="./home.html">
-            <img class="brand-mark" src="./assets/logo.svg" alt="" aria-hidden="true" width="64" height="64">
+            <img class="brand-mark" src="./assets/logo.svg?v=20261218icon1" alt="" aria-hidden="true" width="64" height="64">
             <span class="brand-name">@vislite/renderer3d</span>
         </a>
         <span>MIT License · 代码着色由 <a href="https://github.com/oi-contrib/oipage-shader" target="_blank" rel="noreferrer">@oipage/shader</a> 提供</span>
@@ -150,7 +172,58 @@
     </div>
 </div>
 
+<template id="doc-skeleton-template">
+    <div class="doc-skeleton" aria-hidden="true">
+        <span class="sk-line sk-kicker"></span>
+        <span class="sk-line sk-title"></span>
+        <span class="sk-line sk-title sk-title-short"></span>
+        <span class="sk-line sk-lead"></span>
+        <span class="sk-line"></span>
+        <span class="sk-line"></span>
+        <span class="sk-line sk-80"></span>
+        <div class="sk-block"></div>
+        <span class="sk-line sk-60"></span>
+        <span class="sk-line"></span>
+    </div>
+    <div class="sk-card-grid" aria-hidden="true">
+        <div class="sk-card"></div>
+        <div class="sk-card"></div>
+        <div class="sk-card"></div>
+    </div>
+    <span class="sr-only">正在加载文档…</span>
+</template>
+
+<script>
+    (function () {
+        function bootError() {
+            if (document.documentElement.classList.contains("docs-ready")) return;
+            var body = document.getElementById("doc-body");
+            if (!body) return;
+            body.setAttribute("aria-busy", "false");
+            body.innerHTML = [
+                '<div class="doc-error doc-boot-error">',
+                "<h1>文档脚本没有加载</h1>",
+                "<p>页面壳已经打开，但 <code>assets/js/app.js</code> 没有执行。请确认通过 HTTP 服务访问，而不是直接双击 HTML 文件。</p>",
+                '<p class="error-detail">如果地址已经是 localhost，请打开开发者工具的 Console，查看模块 404、MIME 类型或语法错误。</p>',
+                '<p><a class="text-link" href="./index.html?doc=overview">返回快速开始</a></p>',
+                "</div>"
+            ].join("");
+        }
+
+        window.addEventListener("error", function (event) {
+            if (!document.documentElement.classList.contains("docs-ready")) {
+                setTimeout(bootError, 0);
+            }
+            if (event && event.target && event.target.tagName === "SCRIPT") {
+                setTimeout(bootError, 0);
+            }
+        }, true);
+
+        setTimeout(bootError, 8000);
+    })();
+</script>
+
 <script src="./assets/vendor/shader.min.js"></script>
-<script type="module" src="./assets/js/app.js?v=20261127webp2"></script>
+<script type="module" src="./assets/js/app.js?v=20261218docs19"></script>
 </body>
 </html>

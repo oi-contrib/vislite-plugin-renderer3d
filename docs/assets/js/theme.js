@@ -50,6 +50,10 @@ export function currentTheme() {
     return root.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
 
+export function codeColors(theme = currentTheme()) {
+    return theme === "dark" ? DARK : LIGHT;
+}
+
 export function paintCode(theme = currentTheme(), scope = document) {
     const blocks = scope.querySelectorAll("pre[tag]");
     for (const block of blocks) {
@@ -66,11 +70,11 @@ export function paintCode(theme = currentTheme(), scope = document) {
     }
 }
 
-export function setTheme(theme, repaint = true, scope = document) {
+export function setTheme(theme, repaint = true, scope = document, storageKey = THEME_KEY) {
     const isDark = theme === "dark";
     root.setAttribute("data-theme", isDark ? "dark" : "light");
     try {
-        localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+        localStorage.setItem(storageKey, isDark ? "dark" : "light");
     } catch (error) { /* 本地存储不可用时忽略 */ }
 
     const btn = document.querySelector("[data-theme-toggle]");
@@ -83,19 +87,20 @@ export function setTheme(theme, repaint = true, scope = document) {
     window.dispatchEvent(new CustomEvent("theme:change", { detail: { theme: isDark ? "dark" : "light" } }));
 }
 
-export function initTheme({ onChange } = {}) {
+export function initTheme({ onChange, storageKey = THEME_KEY, defaultTheme } = {}) {
     let theme = currentTheme();
     try {
-        const stored = localStorage.getItem(THEME_KEY);
+        const stored = localStorage.getItem(storageKey);
         if (stored === "dark" || stored === "light") theme = stored;
+        else if (defaultTheme === "dark" || defaultTheme === "light") theme = defaultTheme;
     } catch (error) { /* 忽略 */ }
-    setTheme(theme, false);
+    setTheme(theme, false, document, storageKey);
 
     const btn = document.querySelector("[data-theme-toggle]");
     if (!btn) return;
     btn.addEventListener("click", () => {
         const next = currentTheme() === "dark" ? "light" : "dark";
-        setTheme(next, true);
+        setTheme(next, true, document, storageKey);
         if (onChange) onChange(next);
     });
 }

@@ -2,11 +2,12 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@vislite/renderer3d · 3D 渲染器插件</title>
     <meta name="description" content="Renderer3D：一套轻量的 3D 数据场景 API。柱体、散点、折线、曲面和贴图场景，WebGL 批次渲染，相机、透明与拾取内建。">
     <meta name="theme-color" content="#060c13">
-    <link rel="icon" href="./assets/favicon.svg?v=20261127icon2" type="image/svg+xml">
+    <link rel="icon" href="./assets/favicon.svg?v=20261218icon1" type="image/svg+xml">
     <script>
         try {
             var saved = localStorage.getItem("renderer3d-docs-theme");
@@ -15,19 +16,27 @@
             }
         } catch (e) { }
     </script>
-    <link rel="stylesheet" href="./assets/css/docs.css?v=20261127a13">
+    <link rel="stylesheet" href="./assets/css/docs.css?v=20261218docs19">
 </head>
 <body>
 <header class="home-top">
     <div class="home-top-inner">
         <a class="brand" href="./home.html" aria-label="renderer3d 文档首页">
-            <img class="brand-mark" src="./assets/logo.svg" alt="" aria-hidden="true" width="64" height="64">
+            <img class="brand-mark" src="./assets/logo.svg?v=20261218icon1" alt="" aria-hidden="true" width="64" height="64">
             <span class="brand-name">@vislite/renderer3d</span>
         </a>
-        <span class="home-top-note">轻量 3D 数据渲染插件</span>
+        <span class="home-top-note">轻量 3D 场景渲染插件</span>
         <div class="home-top-actions">
-            <a class="home-top-link" href="https://github.com/oi-contrib/vislite-plugin-renderer3d" target="_blank" rel="noreferrer">GitHub <span>↗</span></a>
-            <a class="home-top-cta" href="./editor/index.html">模型编辑器 <span>↗</span></a>
+            <a class="home-top-link" href="https://github.com/oi-contrib/vislite-plugin-renderer3d" target="_blank" rel="noreferrer">GitHub
+                <svg class="nav-arrow" viewBox="0 0 12 12" fill="none" aria-hidden="true" focusable="false">
+                    <path d="M3.2 8.8 8.8 3.2M4.6 3.2h4.2v4.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </a>
+            <a class="home-top-cta" href="./editor/index.html">模型编辑器
+                <svg class="nav-arrow" viewBox="0 0 12 12" fill="none" aria-hidden="true" focusable="false">
+                    <path d="M2.6 6h6.8M6.8 3.2 9.6 6l-2.8 2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </a>
             <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题">
                 <svg class="sun-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/>
@@ -45,9 +54,9 @@
     <section class="home-hero">
         <div class="hero-inner">
             <div class="hero-copy">
-                <span class="hero-kicker">VISLite 生态 · 轻量 3D 渲染插件</span>
+                <span class="hero-kicker">VISLite 生态 · WebGL 3D 渲染</span>
                 <h1 class="hero-title">把 3D 场景，<em>交给 Renderer3D</em></h1>
-                <p class="hero-sub">不必先成为 WebGL 工程师。柱体、散点、折线、曲面和贴图场景，一套 API 直接画；相机、透明和拾取，插件已经处理。</p>
+                <p class="hero-sub">不必先成为 WebGL 工程师。暖光小窝、伙伴机器人、体素岛和深水游鱼都能直接搭建；柱体、散点、曲面共用一套 API，相机、透明与拾取已经内建。</p>
 
                 <div class="hero-actions">
                     <a class="btn btn-primary" href="./index.html?doc=overview#quick-start">
@@ -56,19 +65,23 @@
                             <path d="M3 8h10M8.5 3.5 13 8l-4.5 4.5" stroke="currentColor" stroke-width="1.5"/>
                         </svg>
                     </a>
-                    <a class="btn btn-ghost" href="./index.html?doc=examples">浏览 20 个示例</a>
+                    <a class="btn btn-ghost" href="./index.html?doc=examples">浏览 18 个示例</a>
                 </div>
 
                 <div class="hero-proof">
-                    <span><b>41 KB</b><small>核心 min</small></span>
-                    <span><b>14 KB</b><small>gzip</small></span>
-                    <span><b>20</b><small>可运行示例</small></span>
-                    <span><b>70</b><small>测试通过</small></span>
+                    <span><b>92 KB</b><small>核心 min</small></span>
+                    <span><b>28 KB</b><small>gzip</small></span>
+                    <span><b>18</b><small>可运行示例</small></span>
+                    <span><b>120</b><small>测试通过</small></span>
                 </div>
             </div>
 
             <div class="hero-preview" aria-label="Renderer3D 机房场景预览">
                 <div class="preview-stage">
+                    <div class="preview-chrome">
+                        <span class="preview-live"><i></i>LIVE SCENE</span>
+                        <span class="preview-caption">机房数字孪生 · 拖拽查看</span>
+                    </div>
                     <div class="preview-canvas" id="hero-canvas" aria-label="可交互的 Renderer3D 机房场景"></div>
                     <div class="preview-loading" id="hero-loading" aria-live="polite">机房模型加载中…</div>
                     <div class="preview-tooltip" id="preview-tooltip" hidden>
@@ -90,7 +103,7 @@
 
             <div class="feature-grid feature-grid-four">
                 <article class="feature-card">
-                    <span class="feature-metric">25 KB</span>
+                    <span class="feature-metric">28 KB</span>
                     <span class="feature-icon">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                             <path d="M12 3 21 8v8L12 21 3 16V8Z" stroke="currentColor" stroke-width="1.5"/>
@@ -98,7 +111,7 @@
                         </svg>
                     </span>
                     <h3>体积小，接入不心疼</h3>
-                    <p>核心压缩产物约 41KB，gzip 14KB；<code>vislite</code> 作为 peer dependency，不重复打包。</p>
+                    <p>核心 ESM 压缩产物约 68KB、gzip 21KB；UMD 内联 vislite 子模块后 91KB / gzip 27KB。深度定制时 <code>vislite</code> 作为 peer dependency 单独引入，不重复打包。</p>
                 </article>
 
                 <article class="feature-card">
@@ -142,8 +155,8 @@
 
             <div class="use-case-row">
                 <span>适合</span>
-                <b>数据大屏</b>
-                <b>3D 图表</b>
+                <b>3D 数据大屏</b>
+                <b>产品展示</b>
                 <b>设备可视化</b>
                 <b>教学演示</b>
             </div>
@@ -166,7 +179,7 @@
                 <article class="feature-card route-card">
                     <span class="route-tag">EXPLORE</span>
                     <h3>我想先看能做成什么</h3>
-                    <p>20 个可运行示例，覆盖柱体、散点、曲面、折线、参数曲线、球体与坐标轴。</p>
+                    <p>18 个可运行示例，包含四个完整 3D 场景和柱体、散点、曲面、折线、参数曲线、球体等能力演示。</p>
                     <a class="route-link" href="./index.html?doc=examples">浏览示例库 →</a>
                 </article>
                 <article class="feature-card route-card">
@@ -268,7 +281,7 @@ renderer.render();</pre>
 <footer class="site-footer">
     <div class="footer-inner">
         <a class="brand" href="./home.html">
-            <img class="brand-mark" src="./assets/logo.svg" alt="" aria-hidden="true" width="64" height="64">
+            <img class="brand-mark" src="./assets/logo.svg?v=20261218icon1" alt="" aria-hidden="true" width="64" height="64">
             <span class="brand-name">@vislite/renderer3d</span>
         </a>
         <span>MIT License · 代码着色由 <a href="https://github.com/oi-contrib/oipage-shader" target="_blank" rel="noreferrer">@oipage/shader</a> 提供</span>
@@ -298,6 +311,8 @@ renderer.render();</pre>
 </div>
 
 <script src="./assets/vendor/shader.min.js"></script>
-<script type="module" src="./assets/js/home.js?v=20261210cdn1"></script>
+<!-- 版本号唯一来源：本地/线上各走哪份产物由 assets/js/versions.js 统一说明 -->
+<script src="./assets/js/versions.js?v=20261217ver"></script>
+<script type="module" src="./assets/js/home.js?v=20261217hero4"></script>
 </body>
 </html>

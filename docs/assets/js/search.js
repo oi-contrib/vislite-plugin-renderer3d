@@ -1,5 +1,5 @@
 /* 搜索：首次打开时按 manifest 拉取所有片段，动态生成索引。 */
-import { allSearchPages } from "./data/docs-manifest.js?v=20261127a10";
+import { allSearchPages } from "./data/docs-manifest.js?v=20261218docs19";
 
 const MAX_RESULTS = 18;
 

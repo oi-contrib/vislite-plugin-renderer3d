@@ -3,8 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" href="../../assets/favicon.svg?v=20261127icon2" type="image/svg+xml">
+    <link rel="icon" href="../../assets/favicon.svg?v=20261218icon1" type="image/svg+xml">
     <title>Renderer3D demo</title>
+    <script>
+        if (new URLSearchParams(location.search).get('embed') === '1') {
+            document.documentElement.classList.add('embed');
+        }
+    </script>
     <style>
         html, body { margin: 0; height: 100%; background: #080b12; }
         body { overflow: hidden; }
@@ -17,6 +22,37 @@
             background: radial-gradient(circle at 50% 35%, #1b2740 0%, #0d1320 55%, #080b12 100%);
             outline: 1px solid rgba(255, 255, 255, .12);
             border-radius: 14px;
+        }
+        #renderer3d-loading {
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            background: radial-gradient(circle at 50% 38%, #162236 0%, #0b111c 62%, #080b12 100%);
+            color: #dbe3ef;
+            font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            text-align: center;
+            transition: opacity .2s ease;
+        }
+        #renderer3d-loading[hidden] { display: none; }
+        #renderer3d-loading .loading-cube {
+            width: 34px;
+            height: 34px;
+            margin-bottom: 4px;
+            color: #e3a063;
+            animation: cube-float 1.8s ease-in-out infinite;
+        }
+        #renderer3d-loading .loading-cube svg { display: block; width: 100%; height: 100%; }
+        #renderer3d-loading strong { color: #f0ece4; font-size: 13px; font-weight: 600; }
+        #renderer3d-loading span { color: #8f9bab; font-size: 11.5px; }
+        #renderer3d-loading.is-error .loading-cube { color: #e08a70; animation: none; }
+        @keyframes cube-float {
+            0%, 100% { transform: translateY(0) rotate(-2deg); opacity: .85; }
+            50% { transform: translateY(-5px) rotate(2deg); opacity: 1; }
         }
         #renderer3d-hover {
             position: absolute;
@@ -68,11 +104,13 @@
             color: #cbd5e1;
             font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
-        body.embed #renderer3d-stage {
+        html.embed body.embed #renderer3d-stage,
+        html.embed #renderer3d-stage {
             height: 100vh;
             border-radius: 0;
             outline: 0;
         }
+        html.embed #renderer3d-tip,
         body.embed #renderer3d-tip {
             display: none;
         }
@@ -80,10 +118,21 @@
 </head>
 <body>
 <div id="renderer3d-stage">
+    <div id="renderer3d-loading" role="status" aria-live="polite">
+        <span class="loading-cube" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+                <path d="M16 3.8 27 10v12L16 28.2 5 22V10Z" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M5 10l11 6.2L27 10M16 16.2v12" stroke="currentColor" stroke-width="1.4" opacity=".55"/>
+            </svg>
+        </span>
+        <strong>正在初始化 WebGL</strong>
+        <span>编译着色器并创建第一批图元…</span>
+    </div>
     <div id="renderer3d-hover" role="tooltip" aria-hidden="true"></div>
 </div>
 <div id="renderer3d-tip">正在初始化…</div>
-<script src="../../assets/renderer3d-examples.js"></script>
+<script src="../../assets/js/shaded-mesh.js?v=20261217mesh2"></script>
+<script src="../../assets/renderer3d-examples.js?v=20261217group4"></script>
 <!-- 本地打开（file:// / localhost / 127.0.0.1）读取仓库产物；线上地址走 jsDelivr CDN -->
 <script>
 function startRenderer3DDemo() {
@@ -100,10 +149,21 @@ function startRenderer3DDemo() {
 
     var stage = document.getElementById('renderer3d-stage');
     var tip = document.getElementById('renderer3d-tip');
+    var loading = document.getElementById('renderer3d-loading');
     var hover = document.getElementById('renderer3d-hover');
 
     var width = stage.clientWidth || 640;
     var height = embed ? (stage.clientHeight || 420) : 420;
+
+    function showLoadingError(message) {
+        if (!loading) return;
+        loading.hidden = false;
+        loading.classList.add('is-error');
+        var heading = loading.querySelector('strong');
+        var detail = loading.querySelector('span:not(.loading-cube)');
+        if (heading) heading.textContent = '预览没有启动';
+        if (detail) detail.textContent = message;
+    }
 
 
     function fitDistance(viewportWidth, viewportHeight) {
@@ -129,16 +189,25 @@ function startRenderer3DDemo() {
                 orthoSize: camera.orthoSize == null ? 2.5 : camera.orthoSize
             },
             light: {
-                ambient: 0.55,
-                intensity: 0.65
+                ambient: 0.36,
+                intensity: 0.92,
+                direction: [0.42, 0.82, 0.36],
+                color: [1, 0.98, 0.94]
             }
         });
     } catch (error) {
         if (tip) tip.textContent = 'WebGL 不可用：' + error.message;
+        showLoadingError('WebGL 不可用：' + error.message + '。请确认浏览器已开启硬件加速。');
         return;
     }
 
     var lastFitDistance = cameraDistance;
+
+    // 轨道交互交给 vislite/orbit：拖拽旋转、滚轮缩放、触摸手势都由 attachControls 接管
+    renderer.attachControls({
+        minDistance: cameraDistance * 0.4,
+        maxDistance: cameraDistance * 2.6
+    });
 
     function modeName() {
         return 'WebGL';
@@ -248,72 +317,22 @@ function startRenderer3DDemo() {
         hover.setAttribute('aria-hidden', 'true');
     }
 
-    var hoverHighlight = null;
+    // 高亮样式交给渲染器：hover / select 分别配置，传 false 就是完全不改样式
+    var DEFAULT_HIGHLIGHT = {
+        hover: { amount: 0.42 },
+        select: { amount: 0.26, grow: 0.015 }
+    };
 
-    function brightenColor(value) {
-        if (typeof value !== 'string') return value;
-        var text = value.trim();
-        var hex = text.match(/^#([0-9a-f]{3,8})$/i);
-        if (hex) {
-            var body = hex[1];
-            if (body.length === 3 || body.length === 4) {
-                body = body.split('').map(function (c) { return c + c; }).join('');
-            }
-            if (body.length !== 6 && body.length !== 8) return text;
-            var r = parseInt(body.slice(0, 2), 16);
-            var g = parseInt(body.slice(2, 4), 16);
-            var b = parseInt(body.slice(4, 6), 16);
-            var a = body.length === 8 ? parseInt(body.slice(6, 8), 16) / 255 : 1;
-            return 'rgba(' + Math.round(r + (255 - r) * .46) + ',' +
-                Math.round(g + (255 - g) * .46) + ',' +
-                Math.round(b + (255 - b) * .46) + ',' + a + ')';
-        }
-
-        var rgba = text.match(/^rgba?\(([^)]+)\)$/i);
-        if (!rgba) return text;
-        var parts = rgba[1].split(',').map(function (part) { return part.trim(); });
-        if (parts.length < 3) return text;
-        var nr = Math.round(Number(parts[0]) + (255 - Number(parts[0])) * .46);
-        var ng = Math.round(Number(parts[1]) + (255 - Number(parts[1])) * .46);
-        var nb = Math.round(Number(parts[2]) + (255 - Number(parts[2])) * .46);
-        var na = parts.length > 3 ? parts[3] : '1';
-        return 'rgba(' + nr + ',' + ng + ',' + nb + ',' + na + ')';
+    function applyHighlight(config) {
+        var merged = config === null ? {} : (config || DEFAULT_HIGHLIGHT);
+        renderer.setHighlight({
+            hover: merged.hover === undefined ? DEFAULT_HIGHLIGHT.hover : merged.hover,
+            select: merged.select === undefined ? DEFAULT_HIGHLIGHT.select : merged.select
+        });
     }
 
-    function clearHighlight(redraw) {
-        if (hoverHighlight) {
-            var target = hoverHighlight.target;
-            target.opacity = hoverHighlight.opacity;
-            target.color = hoverHighlight.color;
-            if (hoverHighlight.colors !== undefined) target.colors = hoverHighlight.colors;
-            if (hoverHighlight.size !== undefined) target.size = hoverHighlight.size;
-            hoverHighlight = null;
-        }
-        if (redraw !== false) draw();
-    }
-
-    function highlightHit(hit) {
-        var target = hit && hit.primitive;
-        if (!target) return;
-        if (target.userData && target.userData.__axes) return;
-        if (hoverHighlight && hoverHighlight.target === target) return;
-        clearHighlight(false);
-
-        // 只给命中的图元换选中色；未命中的图元保持原色和透明度。
-        hoverHighlight = {
-            target: target,
-            opacity: target.opacity,
-            color: target.color,
-            colors: target.colors,
-            size: target.size
-        };
-        if (target.colors && target.colors.length) {
-            target.colors = target.colors.map(brightenColor);
-        }
-        if (target.color) target.color = brightenColor(target.color);
-        if (target.kind === 'point') target.size = (target.size || 8) + 3;
-        target.opacity = 1;
-        draw();
+    function clearHighlight() {
+        renderer.clearHover();
     }
 
     var hoverFrame = 0;
@@ -332,14 +351,12 @@ function startRenderer3DDemo() {
             hoverFrame = 0;
             if (dragging || !hovering) return;
 
-            var hit = renderer.hitTest(hoverX, hoverY);
+            var hit = renderer.hover(hoverX, hoverY);
             if (hit) {
-                highlightHit(hit);
                 showHover(hit, hoverX, hoverY);
                 stage.style.cursor = 'pointer';
             } else {
                 hideHover();
-                clearHighlight();
                 stage.style.cursor = 'auto';
             }
         });
@@ -352,15 +369,21 @@ function startRenderer3DDemo() {
     function buildScene(code) {
         var source = code == null ? example.code : code;
 
-        hoverHighlight = null;
+        if (Examples.stop) Examples.stop();
         renderer.begin();
+        applyHighlight(example.highlight);
         try {
             Examples.build(renderer, exampleId, source);
             draw();
+            if (loading) {
+                loading.hidden = true;
+                loading.classList.remove('is-error');
+            }
             idleTip();
             return { ok: true, mode: modeName() };
         } catch (error) {
             draw();
+            if (loading && !loading.hidden) showLoadingError('代码运行失败：' + error.message);
             if (tip) tip.textContent = '代码运行失败：' + error.message;
             return { ok: false, error: error.message, mode: modeName() };
         }
@@ -412,11 +435,12 @@ function startRenderer3DDemo() {
         moved = false;
         hovering = false;
         hideHover();
-        clearHighlight();
         lastX = event.clientX;
         lastY = event.clientY;
         stage.style.cursor = 'grabbing';
-        if (stage.setPointerCapture) stage.setPointerCapture(event.pointerId);
+        if (stage.setPointerCapture) {
+            try { stage.setPointerCapture(event.pointerId); } catch (error) { /* 合成事件没有活跃指针 */ }
+        }
     });
 
     stage.addEventListener('pointermove', function (event) {
@@ -447,25 +471,28 @@ function startRenderer3DDemo() {
 
         if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
 
-        // 物体跟手：相机向拖拽的反方向绕行
-        renderer.camera.beta -= dx * 0.4;
-        renderer.camera.alpha = Math.max(-80, Math.min(80, renderer.camera.alpha + dy * 0.25));
-
+        // 相机由 attachControls（vislite/orbit）驱动，这里只记账「是否拖动过」，
+        // 用来区分「点击选中」和「拖完松手」
         draw();
     });
 
-    window.addEventListener('pointerup', function () {
+    window.addEventListener('pointerup', function (event) {
         dragging = false;
         stage.style.cursor = 'auto';
+
+        // 没拖动才算一次点击：命中物体就选中，点空白就取消选中
+        if (!moved && event.target === stage) {
+            var rect = stage.getBoundingClientRect();
+            renderer.select(event.clientX - rect.left, event.clientY - rect.top);
+            hideHover();
+        }
     });
 
-    stage.addEventListener('wheel', function (event) {
-        event.preventDefault();
-
-        renderer.camera.distance = Math.max(2.8, Math.min(7.5, renderer.camera.distance + event.deltaY * 0.002));
+    // 滚轮缩放由 attachControls 处理，这里只负责缩放后重绘并刷新悬停提示
+    stage.addEventListener('wheel', function () {
         draw();
         if (hovering) scheduleHover(lastPointerX, lastPointerY);
-    }, { passive: false });
+    }, { passive: true });
 
     window.addEventListener('resize', function () {
         var nextWidth = stage.clientWidth || width;
@@ -488,7 +515,8 @@ function startRenderer3DDemo() {
     if (!embed) {
         function autoRotate() {
             if (!dragging && !hovering) {
-                renderer.camera.beta = (renderer.camera.beta + 0.25) % 360;
+                // 自转也走相机自己的 rotate（弧度），不再手改 beta
+                renderer.camera.rotate(0.25 * Math.PI / 180, 0);
                 draw();
             }
 
@@ -499,27 +527,43 @@ function startRenderer3DDemo() {
     }
 }
 </script>
+<!-- 版本号唯一来源：本地读 node_modules/dist/vendor，线上走 CDN（见 assets/js/versions.js） -->
+<script src="../../assets/js/versions.js?v=20261217ver"></script>
 <script>
     (function () {
+        // 和首页、文档站其余页面同一套判断：本地读仓库产物（node_modules / dist / vendor），线上才走 CDN
         var isLocal = location.protocol === 'file:' ||
             location.hostname === 'localhost' ||
             location.hostname === '127.0.0.1';
 
-        var cdnVislite = 'https://cdn.jsdelivr.net/npm/vislite@2.0.0/lib/index.umd.min.js';
-        var cdnRenderer3d = 'https://cdn.jsdelivr.net/npm/@vislite/renderer3d@0.1.0/dist/renderer3d.min.js';
+        // 版本号唯一来源见 ../../assets/js/versions.js（和首页首屏共用），发版只改那一处
+        var runtime = window.DOCS_RUNTIME || { vislite: ['2.1.0', '2.0.0'], renderer3d: ['0.2.0', '0.1.0'] };
+        var cdn = function (pkg, version, path) {
+            return 'https://cdn.jsdelivr.net/npm/' + pkg + '@' + version + '/' + path;
+        };
+        var cdnVislite = runtime.vislite.map(function (v) { return cdn('vislite', v, 'lib/index.umd.min.js'); });
+        var cdnGeometry = runtime.vislite.map(function (v) { return cdn('vislite', v, 'lib/geometry/index.umd.min.js'); });
+        var cdnRenderer3d = runtime.renderer3d.map(function (v) { return cdn('@vislite/renderer3d', v, 'dist/renderer3d.min.js'); });
 
-        // 本地读取仓库依赖与本包产物；线上地址只走 CDN
+        // 本地优先读 docs 里的 vendor（docs:vendor 会同步），再退化到仓库产物与 CDN
         var sources = isLocal ? {
             vislite: [
-                '../../../node_modules/vislite/lib/index.umd.min.js',
-                cdnVislite
-            ],
+                '../../assets/vendor/vislite.min.js?v=20261216final',
+                '../../../node_modules/vislite/lib/index.umd.min.js'
+            ].concat(cdnVislite),
+            // vislite 的子模块各自独立发布，示例里用到的几何生成能力单独加载
+            geometry: [
+                '../../assets/vendor/vislite.geometry.min.js?v=20261216final',
+                '../../../node_modules/vislite/lib/geometry/index.umd.min.js'
+            ].concat(cdnGeometry),
             renderer3d: [
+                '../../assets/vendor/renderer3d.min.js?v=20261217group1',
                 '../../../dist/renderer3d.min.js'
-            ]
+            ].concat(cdnRenderer3d)
         } : {
-            vislite: [cdnVislite],
-            renderer3d: [cdnRenderer3d]
+            vislite: cdnVislite,
+            geometry: cdnGeometry,
+            renderer3d: cdnRenderer3d
         };
 
         var tip = document.getElementById('renderer3d-tip');
@@ -545,8 +589,10 @@ function startRenderer3DDemo() {
         }
 
         loadFirst(sources.vislite, 0, function () {
-            loadFirst(sources.renderer3d, 0, function () {
-                window.startRenderer3DDemo();
+            loadFirst(sources.geometry, 0, function () {
+                loadFirst(sources.renderer3d, 0, function () {
+                    window.startRenderer3DDemo();
+                });
             });
         });
     }());
@@ -554,3 +600,4 @@ function startRenderer3DDemo() {
 
 </body>
 </html>
+

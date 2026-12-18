@@ -73,6 +73,60 @@
     font-weight: 650;
 }
 
+/* 版本标签：跟在标题或段落后面，写清这个能力从哪个版本开始有 */
+.doc-content .version-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -6px 0 14px;
+    line-height: 1.5;
+}
+
+/* 紧跟说明段落时，把与上一段的空隙收回来 */
+.doc-content p + .version-line,
+.doc-content ul + .version-line,
+.doc-content ol + .version-line,
+.doc-content pre + .version-line {
+    margin-top: -7px;
+}
+
+/* 紧跟标题时贴着标题下沿，不悬在半空 */
+.doc-content h1 + .version-line,
+.doc-content h2 + .version-line,
+.doc-content h3 + .version-line,
+.doc-content h4 + .version-line {
+    margin-top: -10px;
+}
+
+.doc-content h2 + .version-line {
+    margin-top: -8px;
+}
+
+.doc-content .tag-version {
+    display: inline-block;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    letter-spacing: .3px;
+    white-space: nowrap;
+}
+
+.doc-content .version-text {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+    letter-spacing: .2px;
+}
+
+.doc-content .version-text:empty {
+    display: none;
+}
+
 .doc-content ul,
 .doc-content ol {
     margin: 15px 0;

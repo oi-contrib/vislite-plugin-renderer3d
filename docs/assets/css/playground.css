@@ -439,3 +439,437 @@
     display: none;
 }
 }
+
+/* ---------------------------------------------------------------- playground refresh */
+/* 这一组规则放在文件末尾，统一覆盖旧的蓝色编辑器样式，并修正文档全局 h1/h2 规则
+   对 playground 的尺寸影响。 */
+
+body.docs-single .playground-page {
+    background: var(--bg-soft);
+}
+
+body.docs-single .playground-page .playground-wrap {
+    height: calc(100vh - var(--header-h));
+    padding: 12px 28px 18px;
+}
+
+body.docs-single .playground-page .playground-head {
+    min-height: 34px;
+    padding: 0 2px 8px;
+}
+
+body.docs-single .playground-page .playground-crumb {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1;
+}
+
+body.docs-single .playground-page .playground-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--muted);
+    text-decoration: none;
+    transition: color .16s ease;
+}
+
+body.docs-single .playground-page .playground-back:hover {
+    color: var(--blue);
+}
+
+body.docs-single .playground-page .playground-back svg {
+    width: 14px;
+    height: 14px;
+}
+
+body.docs-single .playground-page .playground-sep {
+    color: var(--faint);
+}
+
+body.docs-single .playground-page .playground-head h1 {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+body.docs-single .playground-page .playground-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font: 10.5px/1 var(--mono);
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+body.docs-single .playground-page .playground-mode i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 0 3px rgba(63, 143, 104, .12);
+}
+
+body.docs-single .playground-page .playground-grid {
+    gap: 14px;
+}
+
+body.docs-single .playground-page .code-pane,
+body.docs-single .playground-page .preview-pane {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgba(30, 26, 20, .06);
+}
+
+body.docs-single .playground-page .code-pane {
+    background: var(--code-bg);
+}
+
+body.docs-single .playground-page .code-topbar {
+    min-height: 44px;
+    padding: 0 12px 0 16px;
+    border-bottom-color: var(--code-line);
+    background: var(--code-head);
+}
+
+body.docs-single .playground-page .code-tab {
+    padding: 14px 8px 11px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+body.docs-single .playground-page .code-tab:hover {
+    color: var(--ink);
+}
+
+body.docs-single .playground-page .code-tab.is-active {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+body.docs-single .playground-page .code-tab.is-active::after {
+    background: var(--blue);
+}
+
+body.docs-single .playground-page .code-lang-badge {
+    border: 1px solid var(--line);
+    background: var(--surface-soft);
+    color: var(--muted);
+}
+
+body.docs-single .playground-page .run-btn {
+    height: 28px;
+    border-color: var(--blue-strong);
+    border-radius: 6px;
+    background: var(--blue);
+    color: #fffaf5;
+    font-size: 11.5px;
+    box-shadow: 0 1px 2px rgba(100, 54, 24, .18);
+}
+
+body.docs-single .playground-page .run-btn:hover {
+    background: var(--blue-strong);
+}
+
+body.docs-single .playground-page .run-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+body.docs-single .playground-page .run-btn:disabled:hover {
+    background: var(--blue);
+}
+
+body.docs-single .playground-page .code-editor,
+body.docs-single .playground-page .full-view,
+body.docs-single .playground-page .code-behind {
+    background: var(--code-bg);
+}
+
+body.docs-single .playground-page .code-behind {
+    color: var(--code-text);
+}
+
+body.docs-single .playground-page .code-input::selection {
+    background: rgba(180, 98, 43, .2);
+}
+
+body.docs-single .playground-page .code-input {
+    caret-color: var(--ink);
+}
+
+body.docs-single .playground-page .full-view pre,
+body.docs-single .playground-page .full-view code {
+    color: var(--code-text);
+}
+
+body.docs-single .playground-page .code-behind,
+body.docs-single .playground-page .code-input {
+    padding: 18px 20px 28px;
+    font-size: 13px;
+    line-height: 1.76;
+}
+
+body.docs-single .playground-page .code-foot {
+    border-top-color: var(--code-line);
+    background: var(--code-head);
+    color: var(--muted);
+}
+
+body.docs-single .playground-page .preview-pane {
+    background: var(--surface);
+}
+
+body.docs-single .playground-page .preview-head {
+    align-items: flex-start;
+    padding: 16px 18px 12px;
+}
+
+body.docs-single .playground-page .preview-eyebrow {
+    margin: 0 0 5px;
+    color: var(--blue);
+    font: 9.5px/1 var(--mono);
+    letter-spacing: .16em;
+    text-transform: uppercase;
+}
+
+body.docs-single .playground-page .preview-head h2 {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -.015em;
+}
+
+body.docs-single .playground-page .preview-head p:not(.preview-eyebrow) {
+    margin: 5px 0 0;
+    padding: 0;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.6;
+}
+
+body.docs-single .playground-page .preview-meta {
+    padding-top: 2px;
+}
+
+body.docs-single .playground-page .category-chip,
+body.docs-single .playground-page .mode-chip {
+    height: 21px;
+    border-radius: 999px;
+    font-size: 10px;
+}
+
+body.docs-single .playground-page .category-chip {
+    border-color: var(--blue-soft);
+    background: var(--blue-soft);
+    color: var(--blue-strong);
+}
+
+body.docs-single .playground-page .mode-chip {
+    border-color: var(--line);
+    background: #f7f3ec;
+    color: var(--muted);
+}
+
+body.docs-single .playground-page .preview-stage {
+    position: relative;
+    margin: 0 16px;
+    border-radius: 10px;
+    background:
+        radial-gradient(circle at 50% 38%, #172338 0%, #0b111c 62%, #080b12 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .055);
+}
+
+body.docs-single .playground-page .preview-stage iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+body.docs-single .playground-page .preview-placeholder {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    padding: 24px;
+    background:
+        radial-gradient(circle at 50% 38%, rgba(26, 39, 59, .98) 0%, rgba(11, 17, 27, .985) 58%, #080b12 100%);
+    color: #e8edf5;
+    text-align: center;
+}
+
+body.docs-single .playground-page .preview-placeholder[hidden] {
+    display: none;
+}
+
+body.docs-single .playground-page .preview-loader {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 54px;
+    margin-bottom: 16px;
+    border-radius: 50%;
+    background: rgba(227, 160, 99, .05);
+    color: #e3a063;
+}
+
+body.docs-single .playground-page .preview-loader-ring {
+    position: absolute;
+    inset: 0;
+    border: 2px solid rgba(227, 160, 99, .16);
+    border-top-color: rgba(227, 160, 99, .95);
+    border-radius: 50%;
+    animation: playground-spin 1.15s linear infinite;
+}
+
+body.docs-single .playground-page .preview-loader svg {
+    width: 30px;
+    height: 30px;
+    filter: drop-shadow(0 0 12px rgba(227, 160, 99, .3));
+}
+
+body.docs-single .playground-page .preview-placeholder strong {
+    color: #f3eee6;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+body.docs-single .playground-page .preview-placeholder p {
+    max-width: 300px;
+    margin: 7px 0 0;
+    color: #a3adbb;
+    font-size: 11.5px;
+    line-height: 1.7;
+}
+
+body.docs-single .playground-page .preview-placeholder.is-error .preview-loader {
+    color: #e08a70;
+}
+
+body.docs-single .playground-page .preview-placeholder.is-error .preview-loader-ring {
+    border-color: rgba(224, 138, 112, .2);
+    border-top-color: rgba(224, 138, 112, .8);
+    animation: none;
+}
+
+body.docs-single .playground-page .preview-retry {
+    margin-top: 15px;
+    height: 30px;
+    padding: 0 13px;
+    border: 1px solid rgba(227, 160, 99, .4);
+    border-radius: 7px;
+    background: rgba(227, 160, 99, .1);
+    color: #e8b98d;
+    font-size: 11.5px;
+    cursor: pointer;
+}
+
+body.docs-single .playground-page .preview-retry:hover {
+    background: rgba(227, 160, 99, .18);
+}
+
+body.docs-single .playground-page .preview-foot {
+    min-height: 38px;
+    padding: 0 18px;
+    border-top: 1px solid var(--line);
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+body.docs-single .playground-page .run-status.is-error {
+    color: #b34a32;
+}
+
+body.docs-single .playground-page .run-status.is-ok {
+    color: var(--green);
+}
+
+@keyframes playground-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (max-width: 900px) {
+    body.docs-single .playground-page .playground-wrap {
+        height: auto;
+        padding: 10px 14px 26px;
+    }
+    body.docs-single .playground-page .playground-head {
+        min-height: 30px;
+        padding-bottom: 8px;
+    }
+    body.docs-single .playground-page .playground-grid {
+        gap: 12px;
+    }
+    body.docs-single .playground-page .code-pane {
+        height: 360px;
+        flex: 0 0 360px;
+    }
+    body.docs-single .playground-page .preview-pane {
+        height: 520px;
+        flex: 0 0 520px;
+    }
+    body.docs-single .playground-page .preview-head {
+        padding: 14px 16px 11px;
+    }
+    body.docs-single .playground-page .preview-stage {
+        margin: 0 12px;
+    }
+    body.docs-single .playground-page .preview-foot {
+        padding: 0 16px;
+    }
+}
+
+@media (max-width: 520px) {
+    body.docs-single .playground-page .playground-mode {
+        display: none;
+    }
+    body.docs-single .playground-page .code-pane {
+        height: 340px;
+        flex-basis: 340px;
+    }
+    body.docs-single .playground-page .preview-pane {
+        height: 470px;
+        flex-basis: 470px;
+    }
+    body.docs-single .playground-page .preview-head h2 {
+        font-size: 18px;
+    }
+    body.docs-single .playground-page .preview-meta {
+        display: none;
+    }
+    body.docs-single .playground-page .preview-foot > span:last-child {
+        display: none;
+    }
+    body.docs-single .playground-page .preview-placeholder {
+        padding: 18px;
+    }
+}

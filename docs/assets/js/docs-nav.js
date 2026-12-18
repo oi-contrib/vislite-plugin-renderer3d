@@ -1,5 +1,5 @@
 /* 左栏只列页面级大类；每组可折叠。 */
-import { DOC_GROUPS, DOC_PAGES } from "./data/docs-manifest.js?v=20261127a10";
+import { DOC_GROUPS, DOC_PAGES } from "./data/docs-manifest.js?v=20261218docs19";
 
 function buildGroup(group, activeId) {
     const groupEl = document.createElement("div");
