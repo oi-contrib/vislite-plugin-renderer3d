@@ -1,9 +1,13 @@
+import pick from "vislite/pick"
+
 import type {
     Renderer3DHitType,
     Scene3DPrimitiveType
 } from "../../types/Renderer3D"
+import { boundsCorners, worldBounds, worldBoxCorners } from "./bounds"
 import type Camera3D from "./camera"
 import type Scene3D from "./scene"
+import { applyTransform, hasTransform } from "./transform"
 
 export interface ProjectedItem {
     primitive: Scene3DPrimitiveType
@@ -16,71 +20,21 @@ export interface ProjectedItem {
     screenDepths?: number[]
 }
 
-/** 投影后的 8 个角点取凸包，斜视角下比轴对齐包围盒更准确。 */
-function convexHull(points: number[][]): number[][] {
-    if (points.length <= 3) return points
-
-    const sorted = points.slice().sort(function (a, b) {
-        return a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]
-    })
-
-    const cross = function (o: number[], a: number[], b: number[]) {
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    }
-
-    const lower: number[][] = []
-    for (let i = 0; i < sorted.length; i++) {
-        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], sorted[i]) <= 0) {
-            lower.pop()
-        }
-        lower.push(sorted[i])
-    }
-
-    const upper: number[][] = []
-    for (let i = sorted.length - 1; i >= 0; i--) {
-        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], sorted[i]) <= 0) {
-            upper.pop()
-        }
-        upper.push(sorted[i])
-    }
-
-    upper.pop()
-    lower.pop()
-
-    return lower.concat(upper)
-}
-
-function pointInPolygon(points: number[][], x: number, y: number): boolean {
-    let inside = false
-
-    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-        const xi = points[i][0], yi = points[i][1]
-        const xj = points[j][0], yj = points[j][1]
-
-        // 边界单独判断，避免射线法在边上的抖动
-        if ((x - xi) * (yj - yi) === (y - yi) * (xj - xi) &&
-            x >= Math.min(xi, xj) && x <= Math.max(xi, xj) &&
-            y >= Math.min(yi, yj) && y <= Math.max(yi, yj)) {
-            return true
-        }
-
-        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) {
-            inside = !inside
-        }
-    }
-
-    return inside
-}
-
 const TRIANGLE_EPSILON = 1e-4
 
-/**
- * 屏幕空间三角形命中：返回点击位置上的 NDC 深度，未命中返回 null。
- * 只用于点击时求交；渲染阶段仍然复用投影包围盒做预筛。
- */
-interface TriangleHit {
-    depth: number
-    point: number[]
+/** 把网格命中的顶点下标反查到 addInstances() 的实例 */
+function instanceAt(primitive: Scene3DPrimitiveType, vertexIndex?: number): { index: number, userData?: any } | null {
+    if (vertexIndex === undefined || primitive.kind !== "mesh" || !primitive.instanceRanges) return null
+
+    const ranges = primitive.instanceRanges
+    for (let i = 0; i < ranges.length; i++) {
+        const range = ranges[i]
+        if (vertexIndex >= range.start && vertexIndex < range.start + range.count) {
+            return { index: i, userData: range.userData }
+        }
+    }
+
+    return null
 }
 
 /**
@@ -94,35 +48,16 @@ function screenTriangleHit(
     c: number[],
     x: number,
     y: number
-): TriangleHit | null {
+): { depth: number, point: number[] } | null {
     const pa = camera.project(a[0], a[1], a[2])
     const pb = camera.project(b[0], b[1], b[2])
     const pc = camera.project(c[0], c[1], c[2])
 
-    if (pa[2] < -1 || pa[2] > 1 ||
-        pb[2] < -1 || pb[2] > 1 ||
-        pc[2] < -1 || pc[2] > 1) return null
+    // 求交数学下沉到 vislite/pick；这里传入已经算好的屏幕坐标，避免再投影一遍
+    const hit = pick.screenTriangleProjected(pa, pb, pc, a, b, c, x, y)
+    if (!hit) return null
 
-    const denominator = (pb[1] - pc[1]) * (pa[0] - pc[0]) + (pc[0] - pb[0]) * (pa[1] - pc[1])
-    if (Math.abs(denominator) < 1e-9) return null
-
-    const u = ((pb[1] - pc[1]) * (x - pc[0]) + (pc[0] - pb[0]) * (y - pc[1])) / denominator
-    const v = ((pc[1] - pa[1]) * (x - pc[0]) + (pa[0] - pc[0]) * (y - pc[1])) / denominator
-    const w = 1 - u - v
-
-    if (u < -TRIANGLE_EPSILON || v < -TRIANGLE_EPSILON || w < -TRIANGLE_EPSILON) return null
-
-    const depth = u * pa[2] + v * pb[2] + w * pc[2]
-    if (depth < -1 || depth > 1) return null
-
-    return {
-        depth: depth,
-        point: [
-            u * a[0] + v * b[0] + w * c[0],
-            u * a[1] + v * b[1] + w * c[1],
-            u * a[2] + v * b[2] + w * c[2]
-        ]
-    }
+    return { depth: hit.depth, point: hit.point }
 }
 
 function meshHitAt(
@@ -130,52 +65,56 @@ function meshHitAt(
     camera: Camera3D,
     x: number,
     y: number
-): TriangleHit | null {
-    let best: TriangleHit | null = null
+): { depth: number, point: number[], vertexIndex: number } | null {
+    let best: { depth: number, point: number[], vertexIndex: number } | null = null
     const vertices = primitive.vertices
+    const transform = primitive.transform
+    const moved = hasTransform(transform)
+
+    const at = function (index: number) {
+        const point = vertices[index]
+        return moved ? applyTransform(point, transform!) : point
+    }
 
     for (let i = 0; i + 2 < vertices.length; i += 3) {
-        const hit = screenTriangleHit(camera, vertices[i], vertices[i + 1], vertices[i + 2], x, y)
-        if (hit !== null && (best === null || hit.depth < best.depth)) best = hit
+        const hit = screenTriangleHit(camera, at(i), at(i + 1), at(i + 2), x, y)
+        if (hit !== null && (best === null || hit.depth < best.depth)) {
+            best = { depth: hit.depth, point: hit.point, vertexIndex: i }
+        }
     }
 
     return best
 }
+
+/** 盒子的 8 个世界角点 */
+function boxCorners(primitive: Extract<Scene3DPrimitiveType, { kind: "box" }>): number[][] {
+    return worldBoxCorners(primitive)
+}
+
+const BOX_INDICES = [
+    0, 1, 2, 0, 2, 3,
+    4, 6, 5, 4, 7, 6,
+    0, 4, 5, 0, 5, 1,
+    1, 5, 6, 1, 6, 2,
+    2, 6, 7, 2, 7, 3,
+    3, 7, 4, 3, 4, 0
+]
 
 function boxHitAt(
     primitive: Extract<Scene3DPrimitiveType, { kind: "box" }>,
     camera: Camera3D,
     x: number,
     y: number
-): TriangleHit | null {
-    const halfWidth = primitive.width / 2
-    const halfDepth = primitive.depth / 2
-    const x0 = primitive.x - halfWidth
-    const x1 = primitive.x + halfWidth
-    const y0 = primitive.y
-    const y1 = primitive.y + primitive.height
-    const z0 = primitive.z - halfDepth
-    const z1 = primitive.z + halfDepth
-    const corners = [
-        [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
-        [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]
-    ]
-    const indices = [
-        0, 1, 2, 0, 2, 3,
-        4, 6, 5, 4, 7, 6,
-        0, 4, 5, 0, 5, 1,
-        1, 5, 6, 1, 6, 2,
-        2, 6, 7, 2, 7, 3,
-        3, 7, 4, 3, 4, 0
-    ]
-    let best: TriangleHit | null = null
+): { depth: number, point: number[] } | null {
+    const corners = boxCorners(primitive)
+    let best: { depth: number, point: number[] } | null = null
 
-    for (let i = 0; i < indices.length; i += 3) {
+    for (let i = 0; i < BOX_INDICES.length; i += 3) {
         const hit = screenTriangleHit(
             camera,
-            corners[indices[i]],
-            corners[indices[i + 1]],
-            corners[indices[i + 2]],
+            corners[BOX_INDICES[i]],
+            corners[BOX_INDICES[i + 1]],
+            corners[BOX_INDICES[i + 2]],
             x,
             y
         )
@@ -192,38 +131,14 @@ function lineHitAt(
     x: number,
     y: number
 ): { depth: number, point: number[], segmentIndex: number } | null {
-    const tolerance = 5
-    const tolerance2 = tolerance * tolerance
-    let best: { depth: number, point: number[], segmentIndex: number } | null = null
+    const hit = pick.screenPolyline(screenPoints, worldPoints, depths, x, y, 5)
+    if (!hit) return null
 
-    for (let i = 0; i + 1 < screenPoints.length; i++) {
-        const a = screenPoints[i]
-        const b = screenPoints[i + 1]
-        const dx = b[0] - a[0]
-        const dy = b[1] - a[1]
-        const length2 = dx * dx + dy * dy
-        if (length2 === 0) continue
-
-        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length2))
-        const px = a[0] + dx * t
-        const py = a[1] + dy * t
-        const distance2 = (x - px) * (x - px) + (y - py) * (y - py)
-        if (distance2 > tolerance2) continue
-
-        const wa = worldPoints[i]
-        const wb = worldPoints[i + 1]
-        const point = [
-            wa[0] + (wb[0] - wa[0]) * t,
-            wa[1] + (wb[1] - wa[1]) * t,
-            wa[2] + (wb[2] - wa[2]) * t
-        ]
-        const depth = depths[i] + (depths[i + 1] - depths[i]) * t
-        if (best === null || depth < best.depth) {
-            best = { depth: depth, point: point, segmentIndex: i }
-        }
+    return {
+        depth: hit.depth,
+        point: hit.point,
+        segmentIndex: hit.segmentIndex
     }
-
-    return best
 }
 
 /** 缓存 CPU 投影，覆盖柱体、散点、三角网格和折线。 */
@@ -238,16 +153,7 @@ export function projectScene(scene: Scene3D, camera: Camera3D): ProjectedItem[] 
         let radius: number | undefined
 
         if (primitive.kind === "box" && primitive.height > 0) {
-            const corners = [
-                [primitive.x - primitive.width * 0.5, primitive.y, primitive.z - primitive.depth * 0.5],
-                [primitive.x + primitive.width * 0.5, primitive.y, primitive.z - primitive.depth * 0.5],
-                [primitive.x - primitive.width * 0.5, primitive.y, primitive.z + primitive.depth * 0.5],
-                [primitive.x + primitive.width * 0.5, primitive.y, primitive.z + primitive.depth * 0.5],
-                [primitive.x - primitive.width * 0.5, primitive.y + primitive.height, primitive.z - primitive.depth * 0.5],
-                [primitive.x + primitive.width * 0.5, primitive.y + primitive.height, primitive.z - primitive.depth * 0.5],
-                [primitive.x - primitive.width * 0.5, primitive.y + primitive.height, primitive.z + primitive.depth * 0.5],
-                [primitive.x + primitive.width * 0.5, primitive.y + primitive.height, primitive.z + primitive.depth * 0.5]
-            ]
+            const corners = boxCorners(primitive)
 
             for (let k = 0; k < corners.length; k++) {
                 const point = camera.project(corners[k][0], corners[k][1], corners[k][2])
@@ -255,41 +161,26 @@ export function projectScene(scene: Scene3D, camera: Camera3D): ProjectedItem[] 
                 depth += point[2]
             }
 
-            points = convexHull(points)
+            points = pick.hull(points)
             depth /= corners.length
         } else if (primitive.kind === "mesh" && primitive.vertices.length) {
             // 模型编辑器导入的 mesh 没有 CPU 三角求交，先用世界包围盒投影做近似拾取。
-            const bounds = primitive.bounds || (function () {
-                const min = [Infinity, Infinity, Infinity]
-                const max = [-Infinity, -Infinity, -Infinity]
-                for (let k = 0; k < primitive.vertices.length; k++) {
-                    const point = primitive.vertices[k]
-                    for (let c = 0; c < 3; c++) {
-                        if (point[c] < min[c]) min[c] = point[c]
-                        if (point[c] > max[c]) max[c] = point[c]
-                    }
-                }
-                return { min, max }
-            })()
-            const corners = [
-                [bounds.min[0], bounds.min[1], bounds.min[2]],
-                [bounds.max[0], bounds.min[1], bounds.min[2]],
-                [bounds.min[0], bounds.min[1], bounds.max[2]],
-                [bounds.max[0], bounds.min[1], bounds.max[2]],
-                [bounds.min[0], bounds.max[1], bounds.min[2]],
-                [bounds.max[0], bounds.max[1], bounds.min[2]],
-                [bounds.min[0], bounds.max[1], bounds.max[2]],
-                [bounds.max[0], bounds.max[1], bounds.max[2]]
-            ]
+            const bounds = worldBounds(primitive)
+            if (!bounds) continue
+
+            const corners = boundsCorners(bounds)
             for (let k = 0; k < corners.length; k++) {
                 const point = camera.project(corners[k][0], corners[k][1], corners[k][2])
                 points.push([point[0], point[1]])
                 depth += point[2]
             }
-            points = convexHull(points)
+            points = pick.hull(points)
             depth /= corners.length
         } else if (primitive.kind === "point" && primitive.size > 0) {
-            const point = camera.project(primitive.x, primitive.y, primitive.z)
+            const transform = primitive.transform
+            const raw = [primitive.x, primitive.y, primitive.z]
+            const world = hasTransform(transform) ? applyTransform(raw, transform!) : raw
+            const point = camera.project(world[0], world[1], world[2])
             radius = Math.max(1, primitive.size * 0.5) + 2
             center = [point[0], point[1]]
             points = [
@@ -299,13 +190,15 @@ export function projectScene(scene: Scene3D, camera: Camera3D): ProjectedItem[] 
             depth = point[2]
         } else if (primitive.kind === "line" && primitive.points.length >= 2) {
             const screenDepths: number[] = []
+            const worldPoints: number[][] = []
+            const transform = primitive.transform
+            const moved = hasTransform(transform)
+
             for (let k = 0; k < primitive.points.length; k++) {
-                const point = camera.project(
-                    primitive.points[k][0],
-                    primitive.points[k][1],
-                    primitive.points[k][2]
-                )
+                const world = moved ? applyTransform(primitive.points[k], transform!) : primitive.points[k]
+                const point = camera.project(world[0], world[1], world[2])
                 points.push([point[0], point[1]])
+                worldPoints.push(world)
                 screenDepths.push(point[2])
                 depth += point[2]
             }
@@ -315,7 +208,7 @@ export function projectScene(scene: Scene3D, camera: Camera3D): ProjectedItem[] 
                 primitive: primitive,
                 points: points,
                 depth: depth,
-                worldPoints: primitive.points,
+                worldPoints: worldPoints,
                 screenDepths: screenDepths
             })
             continue
@@ -346,6 +239,7 @@ export function hitTest(
     let bestDepth = Infinity
     let bestPoint: number[] | undefined
     let bestSegmentIndex: number | undefined
+    let bestVertexIndex: number | undefined
 
     for (let i = 0; i < projected.length; i++) {
         const item = projected[i]
@@ -354,6 +248,7 @@ export function hitTest(
         let depth = item.depth
         let hitPoint: number[] | undefined
         let segmentIndex: number | undefined
+        let vertexIndex: number | undefined
 
         if (primitive.kind === "line" && primitive.userData && primitive.userData.__axes) continue
 
@@ -361,7 +256,9 @@ export function hitTest(
             const dx = x - item.center![0]
             const dy = y - item.center![1]
             if (dx * dx + dy * dy > item.radius! * item.radius!) continue
-            hitPoint = [primitive.x, primitive.y, primitive.z]
+            const transform = primitive.transform
+            const raw = [primitive.x, primitive.y, primitive.z]
+            hitPoint = hasTransform(transform) ? applyTransform(raw, transform!) : raw
         } else {
             const points = item.points
             let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
@@ -394,12 +291,13 @@ export function hitTest(
                 if (hit === null) continue
                 depth = hit.depth
                 hitPoint = hit.point
+                vertexIndex = hit.vertexIndex
             } else if (camera && primitive.kind === "box") {
                 const hit = boxHitAt(primitive, camera, x, y)
                 if (hit === null) continue
                 depth = hit.depth
                 hitPoint = hit.point
-            } else if (!pointInPolygon(points, x, y)) {
+            } else if (!pick.insidePolygon(points, x, y)) {
                 continue
             }
         }
@@ -409,10 +307,13 @@ export function hitTest(
             best = primitive
             bestPoint = hitPoint
             bestSegmentIndex = segmentIndex
+            bestVertexIndex = vertexIndex
         }
     }
 
     if (!best) return null
+
+    const instance = instanceAt(best, bestVertexIndex)
 
     return {
         seriesIndex: best.seriesIndex,
@@ -422,6 +323,151 @@ export function hitTest(
         userData: best.userData,
         point: bestPoint,
         segmentIndex: bestSegmentIndex,
+        vertexIndex: bestVertexIndex,
+        instanceIndex: instance ? instance.index : undefined,
+        instanceUserData: instance ? instance.userData : undefined,
+        primitive: best
+    }
+}
+
+/**
+ * 真正的射线拾取：从相机经过屏幕点打一条射线，和三角面求最近交点。
+ * 和 hitTest 的区别：hitTest 是屏幕空间近似（快，适合悬停）；
+ * raycast 走世界空间射线（准，适合需要精确交点坐标的场景）。
+ */
+export function raycast(scene: Scene3D, camera: Camera3D, x: number, y: number): Renderer3DHitType | null {
+    const ray = camera.ray(x, y)
+    let best: Scene3DPrimitiveType | null = null
+    let bestDistance = Infinity
+    let bestPoint: number[] | undefined
+    let bestSegmentIndex: number | undefined
+    let bestVertexIndex: number | undefined
+
+    const testTriangle = function (a: number[], b: number[], c: number[]) {
+        const value = pick.rayTriangle(ray.origin, ray.direction, a, b, c)
+        if (value === null || value <= 0) return null
+
+        return {
+            distance: value,
+            point: [
+                ray.origin[0] + ray.direction[0] * value,
+                ray.origin[1] + ray.direction[1] * value,
+                ray.origin[2] + ray.direction[2] * value
+            ]
+        }
+    }
+
+    for (let i = 0; i < scene.primitives.length; i++) {
+        const primitive = scene.primitives[i]
+        if (primitive.kind === "line" && primitive.userData && primitive.userData.__axes) continue
+
+        if (primitive.kind === "mesh") {
+            const transform = primitive.transform
+            const moved = hasTransform(transform)
+            const vertices = primitive.vertices
+
+            const at = function (index: number) {
+                const point = vertices[index]
+                return moved ? applyTransform(point, transform!) : point
+            }
+
+            for (let v = 0; v + 2 < vertices.length; v += 3) {
+                const hit = testTriangle(at(v), at(v + 1), at(v + 2))
+                if (hit && hit.distance < bestDistance) {
+                    bestDistance = hit.distance
+                    best = primitive
+                    bestPoint = hit.point
+                    bestVertexIndex = v
+                }
+            }
+        } else if (primitive.kind === "box" && primitive.height > 0) {
+            const corners = boxCorners(primitive)
+            for (let k = 0; k < BOX_INDICES.length; k += 3) {
+                const hit = testTriangle(
+                    corners[BOX_INDICES[k]],
+                    corners[BOX_INDICES[k + 1]],
+                    corners[BOX_INDICES[k + 2]]
+                )
+                if (hit && hit.distance < bestDistance) {
+                    bestDistance = hit.distance
+                    best = primitive
+                    bestPoint = hit.point
+                    bestVertexIndex = undefined
+                }
+            }
+        } else if (primitive.kind === "line") {
+            const screenPoints: number[][] = []
+            const worldPoints: number[][] = []
+            const depths: number[] = []
+            const transform = primitive.transform
+            const moved = hasTransform(transform)
+
+            for (let k = 0; k < primitive.points.length; k++) {
+                const world = moved ? applyTransform(primitive.points[k], transform!) : primitive.points[k]
+                const point = camera.project(world[0], world[1], world[2])
+                screenPoints.push([point[0], point[1]])
+                worldPoints.push(world)
+                depths.push(point[2])
+            }
+
+            const hit = pick.screenPolyline(screenPoints, worldPoints, depths, x, y, Math.max(4, primitive.width || 4))
+            if (hit) {
+                const distance = Math.sqrt(
+                    Math.pow(hit.point[0] - ray.origin[0], 2) +
+                    Math.pow(hit.point[1] - ray.origin[1], 2) +
+                    Math.pow(hit.point[2] - ray.origin[2], 2)
+                )
+                if (distance < bestDistance) {
+                    bestDistance = distance
+                    best = primitive
+                    bestPoint = hit.point
+                    bestSegmentIndex = hit.segmentIndex
+                    bestVertexIndex = undefined
+                }
+            }
+        } else if (primitive.kind === "point" && primitive.size > 0) {
+            const transform = primitive.transform
+            const raw = [primitive.x, primitive.y, primitive.z]
+            const world = hasTransform(transform) ? applyTransform(raw, transform!) : raw
+            const point = camera.project(world[0], world[1], world[2])
+            const radius = Math.max(1, primitive.size * 0.5) + 2
+            const dx = x - point[0]
+            const dy = y - point[1]
+
+            if (dx * dx + dy * dy <= radius * radius) {
+                const distance = Math.sqrt(
+                    Math.pow(world[0] - ray.origin[0], 2) +
+                    Math.pow(world[1] - ray.origin[1], 2) +
+                    Math.pow(world[2] - ray.origin[2], 2)
+                )
+                if (distance < bestDistance) {
+                    bestDistance = distance
+                    best = primitive
+                    bestPoint = world
+                    bestSegmentIndex = undefined
+                    bestVertexIndex = undefined
+                }
+            }
+        }
+    }
+
+    void TRIANGLE_EPSILON
+
+    if (!best) return null
+
+    const instance = instanceAt(best, bestVertexIndex)
+
+    return {
+        seriesIndex: best.seriesIndex,
+        dataIndex: best.dataIndex,
+        seriesType: best.kind === "box" ? "bar3D" : best.kind === "mesh" ? "mesh3D" : best.kind === "line" ? "line3D" : "scatter3D",
+        kind: best.kind,
+        userData: best.userData,
+        point: bestPoint,
+        segmentIndex: bestSegmentIndex,
+        vertexIndex: bestVertexIndex,
+        instanceIndex: instance ? instance.index : undefined,
+        instanceUserData: instance ? instance.userData : undefined,
         primitive: best
     }
 }
