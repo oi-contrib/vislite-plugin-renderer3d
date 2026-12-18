@@ -2,3 +2,61 @@ v0.1.0:
     date:2026-12-10
     changes:
       - 初始化版本
+v0.2.0:
+    date:
+    changes:
+      - 修复bug：
+        1、修正 raycast 射线方向：halfHeight 本身已是每单位深度的偏移斜率，方向向量不再重复乘 distance，
+           解决相机拉远后拾取偏移（点第一根柱子弹第六根数据）的问题
+        2、修复相机通过 orbit 同步时没有带回 near / far / orthoSize / projection 的问题，
+           正交模式下 fitView / 缩放不再被旧字段覆盖
+        3、修复带 transform 的贴图 box / mesh 没有应用变换的问题；
+           同时修正没有显式法线的 mesh 在 transform 后法线被重复变换的问题
+        4、修复带 transform 的 mesh 仍按本地包围盒参与 fitView、透明排序、视锥剔除和阴影的问题，
+           统一改用世界空间保守包围盒
+        5、修复 addInstances 的整体 rotation / scale 没有叠加到每个实例的问题
+        6、修复 hitTest / raycast 无法区分同一批实例、mesh 命中缺少顶点索引的问题，
+           并增加投影缓存，场景或相机变化时才重新投影
+        7、修复贴图上传后 UNPACK_FLIP_Y_WEBGL 全局状态未恢复的问题
+        8、修复 addAxes 三条主轴从 (min,min,min) 起步、0 刻度分散在三个角的问题：
+           默认改为在 (0,0,0) 相交，网格铺在原点所在的 X/Z 平面，并合并重复的 0 标签、
+           让原点标签不被模型遮挡；传 origin: "min" 可保留旧的左下角原点行为
+        9、修复 update 只改 color 时 mesh / line 仍渲染旧顶点色的问题；
+           同时同步 update 顶点后的颜色长度与本地包围盒，并正确校验显式的 uvs: undefined
+        10、修复 Camera3D.ray 在俯视、up 与视线平行时 right / up 退化，左右两侧射线重合成一条的问题
+        11、修复 Camera3D.setSize / project / ray 在宽高为 0 时 aspect 变成 0 或 Infinity、矩阵或拾取出现 NaN 的问题
+      - 优化改造：
+        1、基础能力下沉到 vislite，原有 API 签名全部保持、向下兼容：
+           相机改用 vislite/camera 的 OrbitCamera（fov/alpha/beta/center/distance/projection/orthoSize 等旧字段保留），
+           几何生成、屏幕与射线拾取、颜色解析分别改用 vislite/geometry、vislite/pick、vislite/color；
+           UMD 产物内联 vislite 子模块可单文件运行，ESM 仍以 vislite 为 external
+        2、正交投影改用 Matrix4.ortho 生成，替换手写矩阵；Camera3D.project 改用 Matrix4.useArray，
+           悬停命中检测不再每次新建矩阵对象；WebGL 与纹理批次的顶点转换复用同一块 Float32Array，
+           顶点数量稳定的场景不再逐帧分配
+      - 新增功能：
+        1、addGeometry：直接接收 vislite/geometry 生成的几何对象
+        2、addInstances：同一份几何批量实例化（林海、塔群、护栏）
+        3、图元 transform：支持 position / rotation（角度）/ scale，拼装模型不再手算坐标
+        4、attachControls / detachControls：接入 vislite/orbit 轨道交互，默认不接管，可配惯性阻尼
+        5、fitView：按场景包围盒自动取景；toDataURL：画布导出
+        6、渲染特性：半透明按包围球距离从远到近排序、宽线展开为带状三角、平面阴影、
+           视空间雾、cull 视锥剔除
+        7、raycast：拾取命中（三角面走真实射线，折线 / 散点走屏幕空间），返回顶点与实例身份
+        8、billboard 文字标签：addLabel / clearLabels
+        9、setHighlight：分别配置 hover / select 的颜色、提亮压暗、透明度、放大加粗，
+           传 false 表示命中后不修改；配套 hover / clearHover / getHover、select / clearSelect / getSelect，
+           贴图与 glTF 模型同样生效；不配置样式时只记录命中，不自动改颜色
+        10、Camera3D 新增 theta / phi 访问器，代理内部 vislite 相机的球坐标，
+            使 attachControls 能真正驱动 renderer3d 相机
+        11、Camera3D 新增 projectionType 别名，与 projection 同步，方便直接交给 vislite/orbit
+        12、新增 getHoverHit / getSelectHit，读取最近一次 hover / select 的完整命中结果，不重新拾取
+        13、拾取结果新增 vertexIndex / instanceIndex / instanceUserData；
+            addInstances 的实例项支持 userData，并记录 instanceRanges
+        14、Scene3D 新增 version / touch，场景增删改后自动让拾取缓存失效；
+            直接改 scene.primitives 时也可手动 touch
+        15、addGroup：以 position 为枢轴的分组，组内图元用相对坐标，支持嵌套、addGeometry /
+            addInstances / addBox 等子项、setTransform / setPosition / setRotation / setScale、
+            remove / clear / destroy；父子矩阵用 Matrix4 复合，嵌套时保留完整 4×4 矩阵，
+            支持父级非等比缩放与子级旋转复合出的剪切，分组变换统一落到图元 transform，
+            拾取、包围盒、阴影与透明排序均读取变换后的结果
+
