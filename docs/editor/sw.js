@@ -1,5 +1,5 @@
 /* 编辑器静态壳缓存；不缓存用户导入的模型与工程数据。 */
-const CACHE = "renderer3d-editor-v79";
+const CACHE = "renderer3d-editor-v92";
 const ASSETS = [
     "./",
     "./index.html",

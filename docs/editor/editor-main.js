@@ -23,10 +23,11 @@ import {
     isHelperNode,
     helperLabel
 } from "./editor-scene.js?v=20261128v5";
-import { initTheme, currentTheme } from "../assets/js/theme.js";
+import { initTheme, currentTheme } from "../assets/js/theme.js?v=20261217ui2";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+const uiIcon = (name) => `<svg class="ui-icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 
 const VIEWPORT_THEMES = {
     dark: {
@@ -67,13 +68,13 @@ function viewportTheme() {
 
 function updateThemeMeta() {
     const meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", currentTheme() === "dark" ? "#0b1016" : "#f2f5f9");
+    if (meta) meta.setAttribute("content", currentTheme() === "dark" ? "#1d1d1f" : "#f2f5f9");
 }
 
 function applyRendererBackground() {
     const renderer = state.renderer;
     if (!renderer || !renderer.gl) return;
-    const rgb = currentTheme() === "dark" ? [8, 13, 19] : [244, 247, 251];
+    const rgb = currentTheme() === "dark" ? [47, 48, 52] : [244, 247, 251];
     renderer.gl.clearColor(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, 1);
 }
 
@@ -93,7 +94,7 @@ function initEditorTheme() {
         updateThemeMeta();
         refreshThemeRendering();
     });
-    initTheme();
+    initTheme({ storageKey: "renderer3d-editor-theme", defaultTheme: "dark" });
 }
 
 const state = {
@@ -468,6 +469,9 @@ function ensureRenderer() {
         camera: { fov: 50, alpha: 30, beta: 38, distance: 6 }
     });
     applyRendererBackground();
+    // 悬停只做提亮，选中交给编辑器自己的描边，避免两套标记打架
+    // 机柜、机身这类深色外壳在 0.22 下几乎看不出反馈，提到 0.28
+    state.renderer.setHighlight({ hover: { amount: 0.28 }, select: false });
     return state.renderer;
 }
 
@@ -1116,7 +1120,7 @@ function updateAxisWidget() {
     widget.hidden = false;
     const size = widget.clientWidth || 104;
     const center = size / 2;
-    const radius = size * 0.28;
+    const radius = size * 0.335;
     const svg = $("#axis-lines");
     if (svg) svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
     // 方向球只表达相机朝向，取轨道中心而不是模型包围盒中心；
@@ -1149,7 +1153,7 @@ function updateAxisWidget() {
         if (!ball) return;
         const x = center + dx * scale;
         const y = center + dy * scale;
-        const diameter = Math.max(13, size * (negative ? 0.195 : 0.23));
+        const diameter = Math.max(12, size * (negative ? 0.16 : 0.185));
         ball.style.width = `${diameter}px`;
         ball.style.height = `${diameter}px`;
         ball.style.left = `${x}px`;
@@ -1547,7 +1551,16 @@ function renderModel(resetCamera = false, options = {}) {
     state.drawCalls = drawCalls;
     renderer.render();
     updateSelectionLabel();
+    reapplyHover();
     if (resumeAnimation !== null) enterAnimationPreview(resumeAnimation, true);
+}
+
+// 场景每次重建都会换掉图元引用，悬停高亮要在重建后重新套一次
+function reapplyHover() {
+    const renderer = state.renderer;
+    const pointer = state.hoverPointer;
+    if (!renderer || !pointer || !renderer.hover) return;
+    renderer.hover(pointer[0], pointer[1]);
 }
 
 function fitCamera(boundsMin, boundsMax, preserveAngles = false) {
@@ -2480,7 +2493,7 @@ function updateAnimationCurvePanel(force = false) {
                 return `<div class="curve-key-row" data-key-time="${row.time}">
                     <input class="curve-key-time" type="number" min="0" max="${animationClipDuration(clip).toFixed(2)}" step="0.01" value="${row.time.toFixed(2)}" data-key-time-input="${row.time}" aria-label="关键帧时间" ${locked ? "disabled" : ""}>
                     <div class="curve-key-paths">${curveRowPathsMarkup(row.paths)}</div>
-                    <button class="curve-key-delete" type="button" data-key-delete="${row.time}" title="删除该时间的关键帧" ${locked ? "disabled" : ""}>✕</button>
+                    <button class="curve-key-delete" type="button" data-key-delete="${row.time}" title="删除该时间的关键帧" aria-label="删除该时间的关键帧" ${locked ? "disabled" : ""}>${uiIcon("close")}</button>
                 </div>`;
             }).join("");
             list.dataset.signature = listSignature;
@@ -2765,7 +2778,7 @@ function layerRow(layer, index) {
                 <em class="adv-weight">${Math.round(weight * 100)}%</em>
             </div>
             <input class="adv-speed" type="number" min="0.1" max="4" step="0.05" value="${formatNumber(Number(layer.speed) || 1, 2)}" data-layer-speed aria-label="播放速度">
-            <button class="adv-remove" type="button" data-layer-remove title="删除层">✕</button>
+            <button class="adv-remove" type="button" data-layer-remove title="删除层" aria-label="删除层">${uiIcon("close")}</button>
         </div>`;
 }
 
@@ -2780,7 +2793,7 @@ function constraintRow(constraint) {
                 <input type="range" min="0" max="1" step="0.01" value="${formatNumber(constraint.weight, 2)}" data-constraint-weight aria-label="约束权重">
                 <em class="adv-weight">${Math.round(clamp(Number(constraint.weight) || 0, 0, 1) * 100)}%</em>
             </div>
-            <button class="adv-remove" type="button" data-constraint-remove title="删除约束">✕</button>
+            <button class="adv-remove" type="button" data-constraint-remove title="删除约束" aria-label="删除约束">${uiIcon("close")}</button>
         </div>`;
 }
 
@@ -3010,7 +3023,7 @@ function updateAnimationUI(rebuild = false) {
         state.animationPlaying = false;
         const select = $("#animation-clip");
         if (select) {
-            select.innerHTML = '<option value="0">无剪辑 · 点 ＋ 新建</option>';
+            select.innerHTML = '<option value="0">无剪辑 · 点“+”新建</option>';
             select.disabled = true;
         }
         const scrub = $("#animation-scrub");
@@ -3099,7 +3112,7 @@ function updateAnimationUI(rebuild = false) {
     }
     const toggle = $("#animation-toggle");
     if (toggle) {
-        toggle.textContent = state.animationPlaying ? "⏸ 暂停" : "▶ 播放";
+        toggle.innerHTML = `${uiIcon(state.animationPlaying ? "pause" : "play")}<span>${state.animationPlaying ? "暂停" : "播放"}</span>`;
         toggle.classList.toggle("is-playing", state.animationPlaying);
     }
     const curveToggle = $("#animation-curve-toggle");
@@ -3476,7 +3489,7 @@ function updateSceneTree() {
     const root = document.createElement("div");
     root.className = "tree-row tree-root";
     root.dataset.dropRoot = "true";
-    root.innerHTML = '<span class="tree-caret">▾</span><span class="tree-icon">S</span><b>Scene</b>';
+    root.innerHTML = `<span class="tree-caret">${uiIcon("chevron-down")}</span><span class="tree-icon">${uiIcon("cube")}</span><b>Scene</b>`;
     root.addEventListener("dragover", (event) => {
         if (!state.dragNodeId) return;
         event.preventDefault();
@@ -3494,7 +3507,7 @@ function updateSceneTree() {
     if (!model || !model.nodes.length) {
         const empty = document.createElement("div");
         empty.className = "empty-tree";
-        empty.innerHTML = '<span class="empty-tree-icon">＋</span><b>还没有节点</b><span>新建空场景，或导入 glTF / GLB / .scene.json 后，节点会显示在这里。</span>';
+        empty.innerHTML = `<span class="empty-tree-icon">${uiIcon("plus")}</span><b>还没有节点</b><span>新建空场景，或导入 glTF / GLB / .scene.json 后，节点会显示在这里。</span>`;
         tree.appendChild(empty);
         return;
     }
@@ -3521,7 +3534,7 @@ function updateSceneTree() {
     if (query && !visibleIds.size) {
         const empty = document.createElement("div");
         empty.className = "empty-tree";
-        empty.innerHTML = '<span class="empty-tree-icon">⌕</span><b>没有匹配的节点</b><span>换个名称或节点 ID 再试试。</span>';
+        empty.innerHTML = `<span class="empty-tree-icon">${uiIcon("search")}</span><b>没有匹配的节点</b><span>换个名称或节点 ID 再试试。</span>`;
         tree.appendChild(empty);
         return;
     }
@@ -3535,15 +3548,18 @@ function updateSceneTree() {
         row.style.paddingLeft = `${10 + depth * 13}px`;
         const caret = document.createElement("span");
         caret.className = "tree-caret";
-        caret.textContent = kids.length ? "▾" : "·";
+        if (kids.length) caret.innerHTML = uiIcon("chevron-down");
+        else caret.classList.add("is-leaf");
         const icon = document.createElement("span");
         if (isHelperNode(node)) {
-            icon.className = "tree-helper-icon";
-            icon.textContent = node.editorHelper === "camera" ? "C" : node.editorHelper === "light" ? "L" : "G";
+            const kind = node.editorHelper === "camera" ? "camera" : node.editorHelper === "light" ? "light" : "layers";
+            icon.className = `tree-helper-icon is-${kind}`;
+            icon.innerHTML = uiIcon(kind);
             icon.title = helperLabel(node);
         } else {
-            icon.className = "tree-node-icon";
-            icon.textContent = node.mesh !== undefined ? "M" : "G";
+            const isMesh = node.mesh !== undefined;
+            icon.className = `tree-node-icon ${isMesh ? "is-mesh" : "is-group"}`;
+            icon.innerHTML = uiIcon(isMesh ? "cube" : "layers");
         }
         const name = document.createElement("b");
         name.textContent = node.name || node.id;
@@ -3553,20 +3569,20 @@ function updateSceneTree() {
         const visibility = document.createElement("span");
         const hidden = nodeHasAncestorInSet(model, node.id, state.editorHidden);
         visibility.className = `tree-toggle tree-eye${hidden ? " is-off" : ""}`;
-        visibility.textContent = hidden ? "○" : "◉";
+        visibility.innerHTML = uiIcon(hidden ? "eye-off" : "eye");
         visibility.title = hidden ? "显示节点" : "隐藏节点";
         visibility.setAttribute("role", "button");
         visibility.tabIndex = 0;
         const lock = document.createElement("span");
         const locked = nodeHasAncestorInSet(model, node.id, state.editorLocked);
         lock.className = `tree-toggle tree-lock${locked ? " is-on" : ""}`;
-        lock.textContent = locked ? "▣" : "▢";
+        lock.innerHTML = uiIcon(locked ? "lock" : "unlock");
         lock.title = locked ? "解锁节点" : "锁定节点";
         lock.setAttribute("role", "button");
         lock.tabIndex = 0;
         const actions = document.createElement("span");
         actions.className = "tree-actions";
-        actions.textContent = "⋯";
+        actions.innerHTML = uiIcon("more");
         actions.title = "复制 / 重命名 / 删除";
         actions.setAttribute("role", "button");
         actions.tabIndex = 0;
@@ -3722,10 +3738,11 @@ function updateSkeletonTree() {
         row.style.paddingLeft = `${10 + depth * 13}px`;
         const caret = document.createElement("span");
         caret.className = "tree-caret";
-        caret.textContent = kids.length ? "▾" : "·";
+        if (kids.length) caret.innerHTML = uiIcon("chevron-down");
+        else caret.classList.add("is-leaf");
         const icon = document.createElement("span");
         icon.className = "tree-icon";
-        icon.textContent = "J";
+        icon.innerHTML = uiIcon("joint");
         const name = document.createElement("b");
         name.textContent = node.name || node.id;
         const badge = document.createElement("span");
@@ -3797,7 +3814,7 @@ function updateStats() {
         statSize.textContent = bytes ? `${(bytes / 1024).toFixed(1)} KB` : "0 B";
     }
     const editorState = $("#editor-state");
-    if (editorState) editorState.textContent = model ? "● 模型已加载" : "● 编辑器就绪";
+    if (editorState) editorState.textContent = model ? "模型已加载" : "编辑器就绪";
 }
 
 function assignMaterialToSelected(materialIndex) {
@@ -4176,7 +4193,7 @@ function helperEditor(node) {
         const ortho = Number(camera.orthoSize) || 3;
         const active = state.cameraView && state.cameraView.nodeId === node.id;
         return `
-            <div class="helper-block">
+            <div class="helper-block helper-block-camera">
                 <div class="helper-head"><span>相机</span><em>Camera</em></div>
                 <label class="helper-row">投影
                     <select data-camera-field="type">
@@ -4184,14 +4201,18 @@ function helperEditor(node) {
                         <option value="orthographic"${projection === "orthographic" ? " selected" : ""}>正交</option>
                     </select>
                 </label>
+                <label class="helper-row"${projection === "perspective" ? "" : " hidden"}>视场
+                    <input type="number" min="1" max="120" step="1" value="${formatNumber(fov, 1)}" data-camera-field="fov" title="FOV，单位度">
+                </label>
+                <label class="helper-row"${projection === "orthographic" ? "" : " hidden"}>正交尺寸
+                    <input type="number" min="0.1" max="100" step="0.1" value="${formatNumber(ortho, 2)}" data-camera-field="orthoSize">
+                </label>
                 <div class="helper-grid">
-                    <label class="helper-row">FOV<input type="number" min="1" max="120" step="1" value="${formatNumber(fov, 1)}" data-camera-field="fov"></label>
                     <label class="helper-row">近裁<input type="number" min="0.001" max="100" step="0.01" value="${formatNumber(near, 2)}" data-camera-field="near"></label>
                     <label class="helper-row">远裁<input type="number" min="0.1" max="10000" step="1" value="${formatNumber(far, 2)}" data-camera-field="far"></label>
-                    <label class="helper-row">正交尺寸<input type="number" min="0.1" max="100" step="0.1" value="${formatNumber(ortho, 2)}" data-camera-field="orthoSize"></label>
                 </div>
                 <button class="helper-action${active ? " is-active" : ""}" type="button" data-camera-action="${active ? "exit" : "enter"}">${active ? "退出机位视图" : "从机位查看"}</button>
-                <div class="helper-note">相机朝向沿节点本地 -Z；FOV 与投影会应用到视口。</div>
+                <div class="helper-note">相机朝向沿节点本地 -Z；视场角单位为度。投影与裁剪参数会实时应用到视口。</div>
             </div>`;
     }
     if (node.editorHelper === "light") {
@@ -4295,7 +4316,7 @@ function renderInspector() {
 
     if (objectPane) {
         if (!node) {
-            objectPane.innerHTML = '<div class="inspector-empty"><span class="inspector-icon">◇</span><b>没有选中对象</b><p>在场景树或视口里选择一个节点，这里会显示变换与材质。</p></div>';
+            objectPane.innerHTML = `<div class="inspector-empty"><span class="inspector-icon">${uiIcon("cube")}</span><b>没有选中对象</b><p>在场景树或视口里选择一个节点，这里会显示变换与材质。</p></div>`;
         } else {
             const info = selectedMeshInfo(node);
             const trs = trsFromNode(node);
@@ -4352,13 +4373,13 @@ function renderInspector() {
     if (materialPane) {
         const info = selectedMeshInfo(node);
         if (!info) {
-            materialPane.innerHTML = '<div class="inspector-empty"><span class="inspector-icon">◈</span><b>没有材质</b><p>选择带 Mesh 的节点后，可以编辑颜色、金属度、粗糙度、Alpha 和本地贴图。</p></div>';
+            materialPane.innerHTML = `<div class="inspector-empty"><span class="inspector-icon">${uiIcon("sphere")}</span><b>没有材质</b><p>选择带 Mesh 的节点后，可以编辑颜色、金属度、粗糙度、Alpha 和本地贴图。</p></div>`;
         } else if (!info.material) {
             materialPane.innerHTML = `
                 <div class="inspector-form">
                     ${primitivePicker(info)}
                     <div class="inspector-empty">
-                        <span class="inspector-icon">◈</span>
+                        <span class="inspector-icon">${uiIcon("sphere")}</span>
                         <b>这个 Mesh 还没有材质</b>
                         <p>新建一个默认 PBR 材质后就可以改颜色和贴图。</p>
                         <button class="empty-secondary" type="button" data-material-action="create">新建默认材质</button>
@@ -4442,7 +4463,7 @@ function renderInspector() {
 
     if (dataPane) {
         if (!node) {
-            dataPane.innerHTML = '<div class="inspector-empty"><span class="inspector-icon">≋</span><b>没有业务数据</b><p>节点 <code>extras</code> 会显示在这里；服务端转换器可用它回写设备字段。</p></div>';
+            dataPane.innerHTML = `<div class="inspector-empty"><span class="inspector-icon">${uiIcon("grid")}</span><b>没有业务数据</b><p>节点 <code>extras</code> 会显示在这里；服务端转换器可用它回写设备字段。</p></div>`;
         } else {
             dataPane.innerHTML = `
                 <div class="inspector-form">
@@ -6126,6 +6147,8 @@ function initViewportInteractions() {
 
     host.addEventListener("pointerdown", (event) => {
         if (!state.renderer || !state.model) return;
+        if (state.renderer.clearHover) state.renderer.clearHover();
+        state.hoverPointer = null;
         drag.active = true;
         drag.moved = false;
         drag.x = event.clientX;
@@ -6159,8 +6182,11 @@ function initViewportInteractions() {
             if (drag.moved) applyGizmoDrag(state.gizmoDrag, event);
             return;
         }
-        state.renderer.camera.beta -= dx * 0.34;
-        state.renderer.camera.alpha = Math.max(-82, Math.min(82, state.renderer.camera.alpha + dy * 0.2));
+        // 球面角换算交给相机自己（camera.rotate 内部就是 vislite/orbit 的那套 theta/phi），
+        // 编辑器只决定「拖多少像素换多少度」和俯仰的软限位
+        const DEG = Math.PI / 180;
+        state.renderer.camera.rotate(-dx * 0.34 * DEG, -dy * 0.2 * DEG);
+        state.renderer.camera.alpha = Math.max(-82, Math.min(82, state.renderer.camera.alpha));
         state.renderer.render();
         updateSelectionLabel();
     });
@@ -6193,6 +6219,39 @@ function initViewportInteractions() {
     });
 
     window.addEventListener("pointercancel", finish);
+
+    // 悬停预览：只对场景节点生效，选择框 / 控制点这类覆盖层不参与
+    let hoverFrame = 0;
+    let hoverX = 0;
+    let hoverY = 0;
+
+    host.addEventListener("pointerleave", () => {
+        hoverFrame = 0;
+        state.hoverPointer = null;
+        if (state.renderer && state.renderer.getHover && state.renderer.getHover()) state.renderer.clearHover();
+    });
+
+    host.addEventListener("pointermove", (event) => {
+        if (!state.renderer || !state.model || drag.active) return;
+        const rect = host.getBoundingClientRect();
+        hoverX = event.clientX - rect.left;
+        hoverY = event.clientY - rect.top;
+        if (hoverFrame) return;
+        hoverFrame = requestAnimationFrame(() => {
+            hoverFrame = 0;
+            if (!state.renderer || drag.active) return;
+            const renderer = state.renderer;
+            const hit = renderer.hitTest(hoverX, hoverY);
+            const nodeId = hit && hit.userData ? hit.userData.nodeId : null;
+            if (nodeId && !isNodeHidden(nodeId)) {
+                state.hoverPointer = [hoverX, hoverY];
+                renderer.hover(hoverX, hoverY);
+            } else {
+                state.hoverPointer = null;
+                if (renderer.getHover && renderer.getHover()) renderer.clearHover();
+            }
+        });
+    });
 
     host.addEventListener("wheel", (event) => {
         if (!state.renderer) return;

@@ -1,5 +1,5 @@
 /*!
- * @vislite/renderer3d v0.1.0
+ * @vislite/renderer3d v0.2.0
  * git+https://github.com/oi-contrib/vislite-plugin-renderer3d.git
  */
 function e(e){return decodeURIComponent(String(e||"").split("?")[0].split("#")[0]).replace(/\\/g,"/").split("/").pop().toLowerCase()}function t(e){if(e instanceof ArrayBuffer)return new Uint8Array(e);if(ArrayBuffer.isView(e))return new Uint8Array(e.buffer,e.byteOffset,e.byteLength);throw new Error("不支持的二进制输入")}function r(e,t){const r=t||("undefined"!=typeof location?location.href:"http://localhost/");return new URL(e,r).href}function n(t){const r=new Map;for(const n of t||[])n&&n.name&&(r.set(n.name.toLowerCase(),n),r.set(e(n.name),n));return r}async function s(e){if("function"!=typeof fetch)throw new Error("当前环境不支持 fetch，无法读取外部资源");const t=await fetch(e);if(!t.ok)throw new Error(`读取外部资源失败：${t.status} ${e}`);return new Uint8Array(await t.arrayBuffer())}async function i(r,i,o,a){const l=r.file;if(l)return{bytes:new Uint8Array(await l.arrayBuffer()),name:l.name||a,baseUrl:i.baseUrl||r.baseUrl,files:n(r.files||i.files)};if(r.buffer)return{bytes:t(r.buffer),name:r.name||a,baseUrl:i.baseUrl||r.baseUrl,files:n(r.files||i.files)};if(o){return{bytes:await s(o),name:e(o),baseUrl:i.baseUrl||r.baseUrl,files:n(r.files||i.files)}}throw new Error("文件输入缺少 file / buffer / url")}function o(e){return(new TextDecoder).decode(e)}
